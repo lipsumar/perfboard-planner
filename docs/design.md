@@ -203,7 +203,45 @@ Tests run every example's layout through the checker.
   board, leg bends, bridges, bare wires, trim, and per-net continuity checks.
 * `layout.json`: the full machine-readable layout.
 
-## 5. Open questions (with the defaults used; please correct)
+## 5. Web UI
+
+`perfboard ui` (`perfboard/ui/`) is a local web front end over the same pipeline. It adds no
+planning logic. The API is described in [`ui.md`](ui.md).
+
+* **Stack**: `http.server` (`ThreadingHTTPServer`) with vanilla HTML/CSS/JS shipped in the
+  package (`perfboard/ui/static/`, as package data). There is no runtime dependency, no build step
+  and no CDN, so it works offline. A framework would have added a dependency and a build for four
+  screens.
+* **Layers**: `server.py` only routes requests and applies the guards. `workspace.py` is the
+  service layer (projects, parts table, edits, options, results), and it calls the existing
+  functions: `parse_kicad_netlist`, `resolve_parts`/`make_inferrer`, `PartSpec.validate`,
+  `parse_size`, `layout_from_dict`, `build_steps`, `step_snapshot`. The front end only calls the
+  API. Its pure helpers (`logic.js`) are tested with node.
+* **Runs = the CLI**: a layout job runs `python -m perfboard layout ... -v --report report.json` in
+  a subprocess. Options, exit codes (3 = doesn't fit the size limit) and outputs are exactly the
+  CLI's. Cancelling terminates the process, which needs no hook in the planner. The live log is
+  the CLI's `-v` output. `--report` (new and also useful on its own) writes a JSON summary:
+  exit code, fit, reason, smallest size, runtime, layouts tried, bus, stats, check lines. One
+  job runs at a time.
+* **Parts edits** go into the same `<netlist>.parts.json`. Changed fields are type-checked and
+  validated with `PartSpec`, written with the entry's previous `_inferred` signature kept, then
+  normalised by `resolve_parts`. So an edit is detected exactly like a hand edit of the file
+  (`source: "user"`, never re-inferred), and the CLI and the UI can be used on the same project
+  in turn.
+* **Security of a local tool**: it binds to 127.0.0.1 by default. On a loopback bind, requests
+  with another `Host` are refused (DNS rebinding). Writes must be `application/json` (a cross-site
+  form can't send that without a CORS preflight, which is never granted), and a foreign `Origin`
+  is refused. Bodies are capped at about 2.3 MB and netlists at 2 MB. File names are reduced to
+  `[A-Za-z0-9_-]`, project ids are random, every path is built from validated ids and an
+  allow-list of output names, and uploads are only parsed. Strict CSP: the page loads only its own
+  scripts, and the generated HTML/SVG load nothing. The API key is never sent to the page; any text
+  that could contain it (logs, errors) goes through `redact`.
+* **Ready for placement constraints**: tabs are a registry in `app.js` (one entry plus one
+  `<section>`), project options are a validated dict saved in `project.json`, and the parts table
+  is built from a column list. A later "fixed position" step can add a tab, an option or columns
+  without changing the structure.
+
+## 6. Open questions (with the defaults used; please correct)
 
 1. **Where do jumpers go?** Default: insulated jumpers on the **top** side, through free
    holes. Alternative: lap-soldered on the back.
@@ -218,7 +256,7 @@ Tests run every example's layout through the checker.
    footprint pad order (for example BC547: 1=C, 2=B, 3=E; DIP counter-clockwise from pin 1).
    Parts with odd pinouts need a `pins` override in `parts.json`.
 
-## 6. Known limitations
+## 7. Known limitations
 
 * The search is heuristic (negotiated routing + hill climbing), not optimal. On the samples, the
   555 still needs 1 jumper at the default effort, and boards are often a little larger than a
@@ -230,3 +268,5 @@ Tests run every example's layout through the checker.
 * The bus is only tried along the existing board edges. Adding a dedicated extra row is not tried.
 * The Claude backend is implemented and tested against a mocked client only. There was no API
   key on the development machine.
+* The web UI was tested through its API and by driving the page in jsdom. It has not been seen
+  in a real browser on the development machine, which has no browser and no fonts.

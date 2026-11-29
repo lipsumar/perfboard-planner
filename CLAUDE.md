@@ -24,3 +24,8 @@
 - Max board size (`--max-size`/`--max-size-mm`): hard constraint (huge score penalty + placement
   pull + margins 0-2), either orientation unless `--no-rotate`; failure = exit 3, nothing written
   unless `--allow-oversize`. Smallest sizes per example: `bench/min_size.md` (`scripts/min_size.py`).
+- Web UI (`perfboard ui`, `perfboard/ui/`, API in docs/ui.md, design §5): stdlib http.server + vanilla
+  JS, no build/CDN. Thin API over workspace.py; layout runs = the CLI in a subprocess
+  (`--report` JSON), so CLI/UI share options, exit codes, parts file. Tabs are a registry in app.js
+  (next task: fixed-position constraints goes there). Page test: `PERFBOARD_JSDOM=<node_modules>`
+  enables tests/js/ui_dom_check.mjs (jsdom isn't a project dependency).

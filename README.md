@@ -33,6 +33,47 @@ python3 -m venv .venv                     # if ensurepip is missing: python3 -m 
 .venv/bin/python -m pip install anthropic # optional, for Claude-based part inference
 ```
 
+## Web interface
+
+For using the tool without the command line, there is a small local web UI. It needs nothing
+beyond Python's standard library, has no build step and no CDN, and works offline:
+
+```bash
+.venv/bin/python -m perfboard ui --open        # or: python3 -m perfboard ui --port 8765
+# perfboard UI on http://127.0.0.1:8765/  (workspace: ./perfboard-workspace)
+```
+
+On a Mac: install Python 3.10 or later (from python.org or `brew install python`; the system
+`python3` may be too old), clone the repository, `cd` into it, and run `python3 -m perfboard ui --open`.
+That opens the page in your default browser. To enable Claude inference, start it with
+`ANTHROPIC_API_KEY=... python3 -m perfboard ui --open` (and `python3 -m pip install anthropic`).
+Stop it with Ctrl+C.
+
+The page has four steps:
+
+1. **Netlist**: pick one of the bundled examples, upload a KiCad `.net` file, or paste one. Each
+   one becomes a project in the workspace folder (`./perfboard-workspace/`, change it with
+   `--workspace`), and recent projects can be opened again.
+2. **Parts**: the inferred parts in an editable table: kind, package, pins, lead span (or DIP row
+   spacing), span options (`1` = upright), leg reach, reach per pin, pin map, confirmed, and the
+   source (heuristic, Claude, user) with the confidence. `JSON…` edits every field of an entry, for
+   example `custom_pins`. **Save** writes the parts file that the CLI uses too, with the same rule:
+   your edits always win. **Re-run inference** refreshes the entries you haven't touched, with the
+   heuristic, or with Claude when `ANTHROPIC_API_KEY` is set in the server's environment (the page
+   says whether it is). **Reset** forgets one entry and infers it again.
+3. **Options & run**: the `layout` options (title, effort, seeds, time limit, maximum size in holes
+   or mm, fixed orientation, allow oversize, no bus rail). **Run** starts the layout in the
+   background with a live log and a **Cancel** button. Errors are shown with their meaning, for
+   example exit code 3: no layout fits the maximum size, with the smallest size that worked.
+4. **Results**: stats (board size, leg bends, bridges, bare wires and their length, jumpers,
+   runtime), the connectivity check, top and mirrored bottom views, and the build guide one step at
+   a time (Previous/Next or the arrow keys) with the snapshot of each step. Download links cover
+   the SVG, HTML, Markdown and JSON outputs.
+
+The server listens on 127.0.0.1 only, unless you pass `--host`. Uploaded files are only parsed,
+never executed, and the API key never appears in a page or a log. The JSON API the page uses is
+described in [`docs/ui.md`](docs/ui.md).
+
 ## Usage
 
 ```bash
@@ -60,7 +101,8 @@ python3 -m venv .venv                     # if ensurepip is missing: python3 -m 
 * `--max-size COLSxROWS` (holes) or `--max-size-mm WxH` (millimetres, converted at 2.54 mm and
   rounded down): a hard limit on the board, see below. `--no-rotate` fixes the orientation, and
   `--allow-oversize` writes the best layout found when nothing fits.
-* `--inference heuristic|claude|auto`, `--parts FILE`, `-v` (prints the search progress).
+* `--inference heuristic|claude|auto`, `--parts FILE`, `-v` (prints the search progress),
+  `--report FILE` (a JSON summary of the run: exit code, fit, stats, check, runtime).
 
 Results are deterministic: the same inputs and options give the same layout.
 
@@ -285,7 +327,12 @@ The tests cover the netlist parser (including a real KiCad 8 export shape and Ki
 atoms), heuristic inference, the parts file merge rules, the Claude inferrer with a mocked client,
 the checker (shorts, splits, every design rule, jumpers over bodies), router and planner unit
 cases (cost model, jumpers, bus rail, upright parts, span options), and end-to-end runs where
-**every example layout must pass the checker**.
+**every example layout must pass the checker**. `tests/test_ui.py` starts the web server on a
+free port and runs layouts through the API: a normal run, a run that doesn't fit the size
+limit, a cancelled run, parts edits shared with the CLI, and the request guards. It also runs
+the page's JS logic tests with `node`, if node is installed. If jsdom is available
+(`PERFBOARD_JSDOM=<node_modules folder>`), it also drives the real page through the whole
+workflow (`tests/js/ui_dom_check.mjs`).
 
 ## Layout of the code
 
@@ -300,4 +347,6 @@ perfboard/planner.py     initial placements, routed local search (moves, spans, 
 scripts/bench.py         benchmark table over all examples
 perfboard/guide.py       build steps;  perfboard/render.py  SVG + HTML
 perfboard/cli.py         `python -m perfboard ...`
+perfboard/ui/            `perfboard ui`: server.py (HTTP + JSON API), workspace.py (projects,
+                         parts edits, results), jobs.py (layout runs), static/ (the page)
 ```

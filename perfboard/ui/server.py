@@ -225,7 +225,11 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(workspace, host: str = "127.0.0.1", port: int = 8765, verbose=False):
     app = App(workspace, host, port)
     handler = type("BoundHandler", (Handler,), {"app": app})
-    httpd = ThreadingHTTPServer((host, port), handler)
+    server_cls = ThreadingHTTPServer
+    if ":" in host:  # IPv6 address
+        import socket
+        server_cls = type("V6Server", (ThreadingHTTPServer,), {"address_family": socket.AF_INET6})
+    httpd = server_cls((host, port), handler)
     httpd.daemon_threads = True
     httpd.verbose = verbose
     httpd.app = app
