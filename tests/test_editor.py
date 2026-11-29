@@ -237,3 +237,116 @@ def test_editor_api(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ------------------------------------------------------------ diagonal (free) two-lead parts
+
+def _two_lead_specs():
+    for parts in sorted(EXAMPLES.glob("*.parts.json")):
+        for e in json.loads(parts.read_text())["parts"]:
+            spec = PartSpec.from_dict({k: v for k, v in e.items() if not k.startswith("_")})
+            if spec.can_angle():
+                yield spec
+
+
+def test_free_footprints_match():
+    cases, py = [], []
+    seen = set()
+    for spec in _two_lead_specs():
+        k = (spec.package, spec.span, spec.body_mm, tuple(spec.span_options))
+        if k in seen:
+            continue
+        seen.add(k)
+        for dx in range(-6, 7):
+            for dy in range(-6, 7):
+                if (dx, dy) == (0, 0):
+                    continue
+                pp = PlacedPart(spec.ref, spec, 3, 2, 0, (3 + dx, 2 + dy))
+                cases.append({"kind": "geom", "spec": spec.to_dict(), "rot": 0, "x": 3, "y": 2,
+                              "to": [3 + dx, 2 + dy]})
+                py.append((pp.pads(), pp.shape(), sorted(f"{x},{y}" for x, y in pp.body_cells()),
+                           pp.lead(), spec.lead_span_range()))
+    js = run_js(cases)
+    assert len(js) == len(py) > 500
+    for c, j, (pads, shape, cells, lead, rng) in zip(cases, js, py):
+        what = f"{c['spec']['ref']} to {c['to']}"
+        assert {k: list(v) for k, v in pads.items()} == j["pads"], what
+        assert shape[0] == j["shape"][0] and all(abs(a - b) < 1e-12 for a, b in zip(shape[1:], j["shape"][1:])), what
+        assert cells == j["cells"], what
+        assert (lead is None and j["lead"] is None) or list(lead) == j["lead"], what
+        assert list(rng) == j["range"], what
+
+
+def diagonalize(d, rng, valid_bias=True):
+    """Turn some two-lead parts of an example layout into freely placed (diagonal) ones, with
+    pad 2 moved anywhere near: many of these collide, are out of range, or break connections."""
+    d = copy.deepcopy(d)
+    two = [p for p in d["parts"] if PartSpec.from_dict(p["spec"]).can_angle()]
+    for p in rng.sample(two, k=min(len(two), rng.randint(1, 2))):
+        pads = PlacedPart(p["ref"], PartSpec.from_dict(p["spec"]), p["x"], p["y"], p["rot"] // 90).pads()
+        x2, y2 = pads["2"]
+        if rng.random() < 0.5:   # pad 1 stays, pad 2 moves (keeps pad 2's net only by luck)
+            p["to"] = [x2 + rng.randint(-3, 3), y2 + rng.randint(-3, 3)]
+        else:                    # pad 2 stays, pad 1 moves
+            p["to"] = [x2, y2]
+            p["x"] += rng.randint(-3, 3)
+            p["y"] += rng.randint(-3, 3)
+        if p["to"] == [p["x"], p["y"]]:
+            p["to"][0] += 1
+        p["rot"] = 0
+    if rng.random() < 0.3:   # and sometimes a jumper across a diagonal body
+        p = rng.choice([p for p in d["parts"] if p.get("to")])
+        mx, my = (p["x"] + p["to"][0]) // 2, (p["y"] + p["to"][1]) // 2
+        d["conductors"].append({"kind": "jumper", "path": [[max(0, mx - 3), my], [min(d["width"] - 1, mx + 3), my]],
+                                "pin": None})
+    return d
+
+
+def test_checker_agrees_on_diagonal_parts():
+    rng = random.Random(77)
+    cases, py = [], []
+    for name, nl, d in example_cases():
+        for _ in range(30):
+            v = diagonalize(d, rng)
+            cases.append({"kind": "check", "netlist": nl.to_dict(), "layout": v, "roundtrip": True})
+            py.append((name, v, py_verdict(v, nl)))
+    js = run_js(cases)
+    kinds = set()
+    for (name, v, p), j in zip(py, js):
+        for k in ("ok", "missing", "shorts", "rule_errors", "warnings"):
+            assert p[k] == j[k], f"{name}: {k}: python {p[k]!r} vs js {j[k]!r}"
+        # the editor writes "to" back unchanged
+        assert [q.get("to") for q in j["json"]["parts"]] == [q.get("to") for q in v["parts"]]
+        for e in p["rule_errors"]:
+            kinds.add("range" if "lead span range" in e else "collide" if "collide" in e else
+                      "jumper" if "jumper" in e else "other")
+        kinds.add("ok" if p["ok"] else "missing" if p["missing"] else "x")
+    # the variants exercise every new rule, and some of them are fine
+    assert {"range", "collide", "jumper", "ok", "missing"} <= kinds, kinds
+
+
+def test_diagonal_resistor_built_with_the_editor_rules():
+    """led_resistor with R1 at 45 degrees, made click by click with the editor's rules."""
+    nl, specs = _specs("led_resistor")
+    ops = [
+        {"op": "place", "ref": "J1", "x": 1, "y": 1},
+        {"op": "place", "ref": "D1", "x": 6, "y": 6},
+        {"op": "place", "ref": "R1", "x": 1, "y": 3, "to": [8, 3]},     # 17.8 mm: refused
+        {"op": "place", "ref": "R1", "x": 1, "y": 3, "to": [2, 4]},     # 3.6 mm: refused
+        {"op": "place", "ref": "R1", "x": 3, "y": 3, "to": [7, 7]},     # lies over D1's lead: refused
+        {"op": "place", "ref": "R1", "x": 1, "y": 3, "to": [4, 6]},
+        {"op": "leg", "path": [[1, 3], [1, 2], [1, 1]], "pin": ["R1", "1"]},
+        {"op": "wire", "path": [[4, 6], [4, 7], [5, 7], [6, 7], [7, 7], [7, 6]]},
+        {"op": "jumper", "path": [[0, 5], [5, 5]]},                      # over R1's body: refused
+        {"op": "wire", "path": [[6, 6], [6, 5], [6, 4], [6, 3], [6, 2], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1]]},
+    ]
+    [r] = run_js([{"kind": "build", "netlist": nl.to_dict(), "specs": specs, "width": 10, "height": 9, "ops": ops}])
+    refused = [i for i, why in enumerate(r["refusals"]) if why]
+    assert refused == [2, 3, 4, 8], r["refusals"]
+    assert "too long" in r["refusals"][2] and "too short" in r["refusals"][3]
+    assert "collide with D1" in r["refusals"][4]
+    assert "R1" in r["refusals"][8]
+    assert r["ok"] and r["complete"]
+    lay = layout_from_dict(r["json"])
+    assert lay.parts["R1"].to == (4, 6)
+    assert check(lay, nl).ok

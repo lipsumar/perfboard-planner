@@ -40,6 +40,66 @@ export function spanChoices(spec) {
   return opts.length ? opts : [spec.span];
 }
 
+/** Two-lead parts whose leads may go in any two holes (diagonal placement). */
+export const canAngle = (spec) => (spec.package === "axial" || spec.package === "radial") && spec.pins === 2;
+
+/** Allowed hole-to-hole distance (mm) of a freely placed two-lead part (parts.py lead_span_range). */
+export function leadSpanRange(spec) {
+  const r = spec.lead_span_mm;
+  if (r && r.length) return [Number(r[0]), Number(r[1])];
+  if (spec.package === "axial") {
+    const body = spec.body_mm || 6.3;
+    const longest = Math.max(...spanChoices(spec)) * GRID_MM;
+    return [body + 1.2, Math.max(body + 8.7, longest)];
+  }
+  return [spec.span * GRID_MM, spec.span * GRID_MM + 2.6];
+}
+
+export const LEAD_CLEAR = 0.3;
+export const LEAD_HALF_W = 0.1;
+
+function segDist(px, py, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0;
+  let t = ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy);
+  t = Math.min(Math.max(t, 0.0), 1.0);
+  const ex = px - (x0 + t * dx), ey = py - (y0 + t * dy);
+  return Math.sqrt(ex * ex + ey * ey);
+}
+
+function orectLocal(pt, sh) {
+  const [, cx, cy, ux, uy] = sh;
+  const px = pt[0] - cx, py = pt[1] - cy;
+  return [px * ux + py * uy, -px * uy + py * ux];
+}
+
+/** Hole distance in mm between pad 1 at (0,0) and pad 2 at (dx, dy). */
+export const spanMM = (dx, dy) => Math.sqrt(dx * dx + dy * dy) * GRID_MM;
+
+/** Two-lead part, pad 1 at (0, 0), pad 2 at (dx, dy), any angle (parts.py free_footprint). */
+export function freeFootprint(spec, dx, dy) {
+  const n = Math.sqrt(dx * dx + dy * dy);
+  const pads = { 1: [0, 0], 2: [dx, dy] };
+  let body, cells = [], lead = null;
+  if (spec.package === "axial") {
+    const ux = dx / n, uy = dy / n;
+    const length = Math.min((spec.body_mm || 6.3) / GRID_MM, n - 0.6);
+    body = ["orect", dx / 2, dy / 2, ux, uy, length / 2, 0.45];
+    lead = [0, 0, dx, dy];
+    for (let x = Math.min(0, dx) - 1; x < Math.max(0, dx) + 2; x++)
+      for (let y = Math.min(0, dy) - 1; y < Math.max(0, dy) + 2; y++) {
+        if ((x === 0 && y === 0) || (x === dx && y === dy)) continue;
+        const [s, t] = orectLocal([x, y], body);
+        if ((Math.abs(s) <= body[5] - 0.12 && Math.abs(t) <= body[6] - 0.12) || segDist(x, y, 0, 0, dx, dy) < LEAD_CLEAR)
+          cells.push([x, y]);
+      }
+  } else {
+    const r = (spec.body_mm || 5.0) / GRID_MM / 2;
+    body = ["circle", dx / 2, dy / 2, r];
+    cells = cellsInCircle(dx / 2, dy / 2, r);
+  }
+  return { pads, body, cells, lead };
+}
+
 // ------------------------------------------------------------------ footprints
 function cellsInRect(x0, y0, x1, y1, shrink = 0.12) {
   const out = [];
@@ -74,6 +134,7 @@ export function footprint(spec) {
     body = ["rect", c - length / 2, -0.45, c + length / 2, 0.45];
     pads = { 1: [0, 0], 2: [s, 0] };
     cells = cellsInRect(body[1], body[2], body[3], body[4]);
+    return { pads, body, cells, lead: [0, 0, s, 0] };
   } else if (p === "radial") {
     const s = spec.span;
     const r = (spec.body_mm || 5.0) / GRID_MM / 2;
@@ -114,7 +175,7 @@ export function footprint(spec) {
   } else {
     throw new Error(`unknown package ${p}`);
   }
-  return { pads, body, cells };
+  return { pads, body, cells, lead: null };
 }
 
 export function rotate(pt, rot) {
@@ -134,32 +195,76 @@ function collisionShape(fp) {
 
 /** A placed part: {ref, spec, x, y, rot (0..3)}. Cached geometry per (spec, span, x, y, rot). */
 export function geom(pp) {
-  const k = `${pp.spec.package}|${pp.spec.span}|${pp.spec.pins}|${pp.spec.row_spacing}|${pp.spec.body_mm}|${pp.x}|${pp.y}|${pp.rot}`;
+  const to = pp.to || null;
+  const k = `${pp.spec.package}|${pp.spec.span}|${pp.spec.pins}|${pp.spec.row_spacing}|${pp.spec.body_mm}|${pp.x}|${pp.y}|${pp.rot}|${to}`;
   if (pp._g && pp._gk === k) return pp._g;
-  const fp = footprint(pp.spec);
+  const fp = to ? freeFootprint(pp.spec, to[0] - pp.x, to[1] - pp.y) : footprint(pp.spec);
+  const rot = to ? 0 : pp.rot;   // a free part's geometry is not rotated
   const pads = {};
   for (const [n, v] of Object.entries(fp.pads)) {
-    const [dx, dy] = rotate(v, pp.rot);
+    const [dx, dy] = rotate(v, rot);
     pads[n] = [pp.x + dx, pp.y + dy];
   }
   const b = collisionShape(fp);
   let shape;
-  if (b[0] === "circle") {
-    const [cx, cy] = rotate([b[1], b[2]], pp.rot);
+  if (b[0] === "orect") {
+    shape = ["orect", pp.x + b[1], pp.y + b[2], b[3], b[4], b[5], b[6]];
+  } else if (b[0] === "circle") {
+    const [cx, cy] = rotate([b[1], b[2]], rot);
     shape = ["circle", pp.x + cx, pp.y + cy, b[3]];
   } else {
-    const [x0, y0] = rotate([b[1], b[2]], pp.rot);
-    const [x1, y1] = rotate([b[3], b[4]], pp.rot);
+    const [x0, y0] = rotate([b[1], b[2]], rot);
+    const [x1, y1] = rotate([b[3], b[4]], rot);
     shape = ["rect", pp.x + Math.min(x0, x1), pp.y + Math.min(y0, y1), pp.x + Math.max(x0, x1), pp.y + Math.max(y0, y1)];
   }
-  const cells = fp.cells.map((c) => { const [dx, dy] = rotate(c, pp.rot); return [pp.x + dx, pp.y + dy]; });
-  const g = { fp, pads, shape, cells };
+  const cells = fp.cells.map((c) => { const [dx, dy] = rotate(c, rot); return [pp.x + dx, pp.y + dy]; });
+  let lead = null;
+  if (fp.lead) {
+    const [a0, a1] = rotate([fp.lead[0], fp.lead[1]], rot), [b0, b1] = rotate([fp.lead[2], fp.lead[3]], rot);
+    lead = [pp.x + a0, pp.y + a1, pp.x + b0, pp.y + b1];
+  }
+  const g = { fp, pads, shape, cells, lead, free: !!to };
   Object.defineProperty(pp, "_g", { value: g, writable: true, enumerable: false, configurable: true });
   Object.defineProperty(pp, "_gk", { value: k, writable: true, enumerable: false, configurable: true });
   return g;
 }
 
+function asOrect(sh) {
+  if (sh[0] === "orect") return sh;
+  const [, x0, y0, x1, y1] = sh;
+  return ["orect", (x0 + x1) / 2, (y0 + y1) / 2, 1.0, 0.0, (x1 - x0) / 2, (y1 - y0) / 2];
+}
+
+/** A lying lead as a thin oriented rectangle from hole centre to hole centre. */
+export function leadShape(lead) {
+  const [x0, y0, x1, y1] = lead;
+  const dx = x1 - x0, dy = y1 - y0;
+  const n = Math.sqrt(dx * dx + dy * dy);
+  return ["orect", (x0 + x1) / 2, (y0 + y1) / 2, dx / n, dy / n, n / 2, LEAD_HALF_W];
+}
+
+function orectsOverlap(a, b, tol) {
+  for (const [ux, uy] of [[a[3], a[4]], [-a[4], a[3]], [b[3], b[4]], [-b[4], b[3]]]) {
+    const ra = a[5] * Math.abs(a[3] * ux + a[4] * uy) + a[6] * Math.abs(-a[4] * ux + a[3] * uy);
+    const rb = b[5] * Math.abs(b[3] * ux + b[4] * uy) + b[6] * Math.abs(-b[4] * ux + b[3] * uy);
+    const d = Math.abs((a[1] - b[1]) * ux + (a[2] - b[2]) * uy);
+    if (ra + rb - d <= tol) return false;
+  }
+  return true;
+}
+
 export function shapesOverlap(a, b, tol = BODY_TOUCH_TOL) {
+  if (a[0] === "orect" || b[0] === "orect") {
+    if (a[0] === "circle") [a, b] = [b, a];
+    if (b[0] === "circle") {
+      a = asOrect(a);
+      const [s, t] = orectLocal([b[1], b[2]], a);
+      const ns = Math.min(Math.max(s, -a[5]), a[5]), nt = Math.min(Math.max(t, -a[6]), a[6]);
+      const es = s - ns, et = t - nt;
+      return Math.sqrt(es * es + et * et) < b[3] - tol;
+    }
+    return orectsOverlap(asOrect(a), asOrect(b), tol);
+  }
   if (a[0] === "circle" && b[0] === "circle")
     return Math.hypot(a[1] - b[1], a[2] - b[2]) < a[3] + b[3] - tol;
   if (a[0] === "rect" && b[0] === "rect")
@@ -173,18 +278,43 @@ export function shapesOverlap(a, b, tol = BODY_TOUCH_TOL) {
 
 export function pointInShape(pt, sh, shrink = PAD_IN_BODY_SHRINK) {
   const [x, y] = pt;
+  if (sh[0] === "orect") {
+    const [s, t] = orectLocal(pt, sh);
+    return Math.abs(s) <= sh[5] - shrink && Math.abs(t) <= sh[6] - shrink;
+  }
   if (sh[0] === "circle") return Math.hypot(x - sh[1], y - sh[2]) <= sh[3] - shrink;
   return sh[1] + shrink <= x && x <= sh[3] - shrink && sh[2] + shrink <= y && y <= sh[4] - shrink;
 }
 
-export function partsConflict(shapeA, padsA, shapeB, padsB) {
+function leadHits(lead, shape, pads) {
+  if (pads.some((p) => segDist(p[0], p[1], ...lead) < LEAD_CLEAR)) return true;
+  return shapesOverlap(leadShape(lead), shape);
+}
+
+/** leadA/leadB: lying lead lines, given when one of the parts is free (parts.py parts_conflict). */
+export function partsConflict(shapeA, padsA, shapeB, padsB, leadA = null, leadB = null) {
   const kb = new Set(padsB.map(key));
   if (padsA.some((p) => kb.has(key(p)))) return true;
   if (shapesOverlap(shapeA, shapeB)) return true;
-  return padsA.some((p) => pointInShape(p, shapeB)) || padsB.some((p) => pointInShape(p, shapeA));
+  if (padsA.some((p) => pointInShape(p, shapeB)) || padsB.some((p) => pointInShape(p, shapeA))) return true;
+  if (leadA && leadHits(leadA, shapeB, padsB)) return true;
+  if (leadB && leadHits(leadB, shapeA, padsA)) return true;
+  return !!(leadA && leadB && shapesOverlap(leadShape(leadA), leadShape(leadB)));
+}
+
+/** Do two placed parts collide (geom() of each)? Leads count when one of them is free. */
+export function geomsConflict(ga, gb) {
+  const leads = ga.free || gb.free;
+  return partsConflict(ga.shape, Object.values(ga.pads), gb.shape, Object.values(gb.pads),
+    leads ? ga.lead : null, leads ? gb.lead : null);
 }
 
 export function shapeBounds(sh) {
+  if (sh[0] === "orect") {
+    const [, cx, cy, ux, uy, hl, hw] = sh;
+    const ex = hl * Math.abs(ux) + hw * Math.abs(uy), ey = hl * Math.abs(uy) + hw * Math.abs(ux);
+    return [cx - ex, cy - ey, cx + ex, cy + ey];
+  }
   if (sh[0] === "circle") return [sh[1] - sh[3], sh[2] - sh[3], sh[1] + sh[3], sh[2] + sh[3]];
   return sh.slice(1);
 }
@@ -319,13 +449,19 @@ export function check(state, nl) {
       leadOwner.set(key(h), `${ref}.${pad}`);
     }
     for (const c of g.cells) bodyCells.add(key(c));
+    if (g.free) {
+      const [lo, hi] = leadSpanRange(pp.spec);
+      const d = spanMM(pp.to[0] - pp.x, pp.to[1] - pp.y);
+      if (d < lo - 1e-9 || d > hi + 1e-9)
+        err(`${ref}: its leads are ${d.toFixed(2)} mm apart, outside its lead span range ${lo.toFixed(2)}-${hi.toFixed(2)} mm`, [[pp.x, pp.y], pp.to], { ref });
+    }
   }
   const refs = Object.keys(state.parts);
   for (let i = 0; i < refs.length; i++) {
     const ga = geom(state.parts[refs[i]]);
     for (const b of refs.slice(i + 1)) {
       const gb = geom(state.parts[b]);
-      if (partsConflict(ga.shape, Object.values(ga.pads), gb.shape, Object.values(gb.pads)))
+      if (geomsConflict(ga, gb))
         err(`${refs[i]} and ${b} collide (bodies overlap or a lead goes through a body)`,
           [[state.parts[refs[i]].x, state.parts[refs[i]].y]], { ref: refs[i] });
     }
@@ -416,16 +552,32 @@ export function connectivity(state, nl, ph = pinHoles(state, nl), extra = null) 
 }
 
 // ------------------------------------------------------------------ editor rules
-/** Can this part go at (x, y, rot)? Returns null or the reason it can't. */
+/** A free part (pp.to set): null, or why its two holes don't suit it (span range, kind). */
+export function spanProblem(pp) {
+  if (!pp.to) return null;
+  if (!canAngle(pp.spec)) return `${pp.ref} can't be placed at an angle (only two-lead axial/radial parts)`;
+  if (same(pp.to, [pp.x, pp.y])) return "both leads can't go in the same hole";
+  const [lo, hi] = leadSpanRange(pp.spec);
+  const d = spanMM(pp.to[0] - pp.x, pp.to[1] - pp.y);
+  if (d > hi + 1e-9) return `too long: the leads of ${pp.ref} stretch to ${hi.toFixed(1)} mm, this is ${d.toFixed(1)} mm`;
+  if (d < lo - 1e-9) return `too short: ${pp.ref} needs at least ${lo.toFixed(1)} mm between its holes, this is ${d.toFixed(1)} mm`;
+  return null;
+}
+
+/** Can this part go at (x, y, rot) (or between (x, y) and pp.to)? Returns null or the reason it can't. */
 export function placementProblem(state, pp) {
+  const sp = spanProblem(pp);
+  if (sp) return sp;
   const g = geom(pp);
   const offs = Object.entries(g.pads).filter(([, h]) => h[0] < 0 || h[1] < 0 || h[0] >= state.width || h[1] >= state.height);
   if (offs.length) return `${pp.ref} would have a lead off the board (pad ${offs[0][0]})`;
   for (const [ref, other] of Object.entries(state.parts)) {
     if (ref === pp.ref) continue;
     const go = geom(other);
-    if (partsConflict(g.shape, Object.values(g.pads), go.shape, Object.values(go.pads)))
-      return `${pp.ref} would collide with ${ref} (bodies overlap or a lead goes through a body)`;
+    if (geomsConflict(g, go))
+      return `${pp.ref} would collide with ${ref} (` + (g.free || go.free
+        ? "bodies overlap, a lead goes through a body, or a lying lead passes over a lead or a body)"
+        : "bodies overlap or a lead goes through a body)");
   }
   const leads = new Set(Object.values(g.pads).map(key));
   const cells = new Set(g.cells.map(key));
@@ -630,6 +782,7 @@ export function toLayoutJSON(state, nl) {
     width: state.width, height: state.height,
     parts: Object.values(state.parts).map((pp) => ({
       ref: pp.ref, x: pp.x, y: pp.y, rot: pp.rot * 90,
+      ...(pp.to ? { to: [pp.to[0], pp.to[1]] } : {}),
       pads: Object.fromEntries(Object.entries(geom(pp).pads).map(([k, h]) => [k, holeName(...h)])),
       spec: pp.spec,
     })),
@@ -655,7 +808,14 @@ export function fromLayoutJSON(d, nl, specs = {}) {
     if (!nl.components[p.ref]) throw new Error(`part ${p.ref} is not in this netlist`);
     const spec = p.spec || specs[p.ref];
     if (!spec) throw new Error(`no physical data for ${p.ref}`);
-    parts[p.ref] = { ref: p.ref, spec: { ...spec }, x: p.x, y: p.y, rot: (((p.rot / 90) % 4) + 4) % 4 };
+    const pp = { ref: p.ref, spec: { ...spec }, x: p.x, y: p.y, rot: (((p.rot / 90) % 4) + 4) % 4 };
+    if (p.to != null) {
+      if (!Array.isArray(p.to) || p.to.length !== 2 || !p.to.every(Number.isInteger)) throw new Error(`${p.ref}: bad "to" hole`);
+      if (!canAngle(pp.spec)) throw new Error(`${p.ref}: only two-lead axial/radial parts can have their leads in any two holes`);
+      if (p.to[0] === p.x && p.to[1] === p.y) throw new Error(`${p.ref}: both leads in the same hole`);
+      pp.to = [p.to[0], p.to[1]];
+    }
+    parts[p.ref] = pp;
   }
   const conductors = (d.conductors || []).map((c) => {
     if (!["leg", "bridge", "wire", "jumper"].includes(c.kind)) throw new Error(`unknown conductor kind ${c.kind}`);
@@ -667,7 +827,7 @@ export function fromLayoutJSON(d, nl, specs = {}) {
 export function cloneState(s) {
   return {
     width: s.width, height: s.height,
-    parts: Object.fromEntries(Object.entries(s.parts).map(([r, p]) => [r, { ref: p.ref, spec: p.spec, x: p.x, y: p.y, rot: p.rot }])),
+    parts: Object.fromEntries(Object.entries(s.parts).map(([r, p]) => [r, { ref: p.ref, spec: p.spec, x: p.x, y: p.y, rot: p.rot, ...(p.to ? { to: [...p.to] } : {}) }])),
     conductors: s.conductors.map((c) => ({ kind: c.kind, path: c.path.map((h) => [h[0], h[1]]), net: c.net, pin: c.pin ? [...c.pin] : null })),
   };
 }
