@@ -170,6 +170,43 @@ constraint, not a weight:
 * Orientation: a board fits an `AxB` limit as `AxB` or turned as `BxA`; the CLI says which one.
   Millimetres are converted at 2.54 mm per hole, rounded down.
 
+**Placement constraints** (`perfboard/constraints.py`; file `<netlist>.constraints.json` or
+`--constraints`). A separate file keeps the parts file's format and merge rules untouched, and
+the CLI and the UI read and write the same file.
+
+* Coordinates: board holes, 0-based, top view (column 0 = left edge, row 0 = top edge). A part's
+  position is its anchor, pad 1 (`PlacedPart.x/y`). `rot` is clockwise from the top in 90° steps,
+  the same convention as `parts.rotate` and the SVG `rotate()`. No mirroring: a through-hole part
+  can't be mounted mirrored.
+* Hard: `at` (+ `rot`, default 0) pins a part; `rot` alone locks the rotation; `span` / `mount`
+  lock an axial part's lead span (applied by narrowing `span_options` before planning, so the
+  existing span moves simply don't touch it). Soft: `edge` + `within`, `region`, `near` + `distance`.
+* Frame: with pinned parts the planner works in absolute board coordinates. `build` doesn't shift
+  anything, the board's top-left hole is (0, 0), and the board grows to the right and down (margin
+  0–2 on those sides only). Free parts may use column/row 0; a candidate that puts a part before
+  (0, 0) is never chosen. Keeping a one-hole left/top margin for free parts was tried: on the pinned
+  op-amp example it went from 2 to 7 jumpers (less room around the pinned DIP), so it was dropped.
+  With `--max-size` the limit is used as given (not turned), because the positions are relative
+  to it.
+* Search: annealing starts pinned parts at their position and never picks them for a move or a
+  swap; rotation moves skip locked rotations (also in legalisation). Absolute mode adds 25 per hole a
+  free part goes before (0, 0), and soft misses add 25 per hole. In refinement, pinned parts are
+  excluded from moves, swaps and the "focus" list, and rotation moves skip locked parts. Soft
+  constraints add 300 + 30 per hole missed to the layout score (more than several jumpers, less
+  than one unrouted connection, which costs 1000). With an edge constraint, the refinement also
+  gets the "change margin" move, and `within: 0` adds margin 0 to the starts.
+* Conflicts before planning (`validate`): unknown references, near itself or an unknown part,
+  span/mount on a non-axial part, pinned parts that overlap (`parts_conflict`), a part off the
+  board or outside the size limit, a region too small (in any allowed rotation) or outside the
+  limit, a pinned part outside its own region or left/top edge, two pinned "near" parts too far
+  apart. The CLI exits with code 4 and writes nothing. A malformed file gives code 2.
+* Unroutable pins: if parts are pinned and the best layout doesn't pass the checker, the result
+  says which connections failed. A quick effort-1 search without the constraints tells whether
+  they are the cause, and on what board everything routes. The CLI exits with code 4
+  (`--allow-unrouted` writes it anyway, exit 1). Nothing changes without a constraints file. The
+  code path is the same, the random number streams are the same, and all example layouts were
+  verified byte-identical.
+
 **Effort.** `effort` (default 4) = 1 + extra refinement rounds that continue from the effort-1
 result, so more effort never scores worse. The largest example (17 parts) takes about 26 s at the
 default. Results are deterministic (any float sum over a set is done in sorted order).
@@ -184,6 +221,10 @@ bridges, wires, jumpers), independently of the router's net labels:
 * each pin is mapped to the set its hole ends up in, and the resulting partition of pins is
   compared to the netlist: a netlist net whose pins are split across several sets is a
   **missing connection**; a set that holds pins of two nets is a **short**;
+* with constraints (`check(layout, netlist, constraints)`): the hard ones are checked again
+  directly from the placed parts (pad 1 hole, rotation, span, upright). A miss is an error and
+  fails the check. Soft ones are measured and listed as met or not (a warning). The summary line
+  `constraints: N of M hard ... met` goes into the check output and the `--report` JSON;
 * physical design rules: a leg starts at its own pin, stays within reach, has ≤ 1 corner, one
   per pin; bridges join adjacent pads; wires take unit orthogonal steps; jumper ends are
   lead-free and outside bodies; everything is on the board; no two leads in one hole; bodies
@@ -210,7 +251,7 @@ planning logic. The API is described in [`ui.md`](ui.md).
 
 * **Stack**: `http.server` (`ThreadingHTTPServer`) with vanilla HTML/CSS/JS shipped in the
   package (`perfboard/ui/static/`, as package data). There is no runtime dependency, no build step
-  and no CDN, so it works offline. A framework would have added a dependency and a build for four
+  and no CDN, so it works offline. A framework would have added a dependency and a build for five
   screens.
 * **Layers**: `server.py` only routes requests and applies the guards. `workspace.py` is the
   service layer (projects, parts table, edits, options, results), and it calls the existing
@@ -236,10 +277,17 @@ planning logic. The API is described in [`ui.md`](ui.md).
   allow-list of output names, and uploads are only parsed. Strict CSP: the page loads only its own
   scripts, and the generated HTML/SVG load nothing. The API key is never sent to the page; any text
   that could contain it (logs, errors) goes through `redact`.
-* **Ready for placement constraints**: tabs are a registry in `app.js` (one entry plus one
-  `<section>`), project options are a validated dict saved in `project.json`, and the parts table
-  is built from a column list. A later "fixed position" step can add a tab, an option or columns
-  without changing the structure.
+* **Placement tab**: one more entry in the tab registry. `GET /placement` sends each part's
+  footprint in the 4 rotations (pads relative to pad 1, body shape, computed by `PlacedPart` so
+  it is the planner's geometry), the saved constraints, the conflicts from the CLI's `validate`, a
+  board size to show (the max-size option, else the last result, else 16x12), and where the last
+  run put each part. The page draws an SVG grid (hit rectangles per hole, so click-to-place needs
+  no coordinate maths and works in jsdom). Locking, typing, rotation, span/mount and edge/region/near
+  edit a local copy, and **Save** writes `<name>.constraints.json` through
+  `parse_constraints`/`save_constraints`. Malformed entries are refused (400). Conflicts are saved
+  and listed, so they can be fixed one at a time. "Pin here" copies the last result's position,
+  rotation and (for axial parts with options) span. Runs pass `--constraints` (or
+  `--no-constraints`) explicitly, and exit code 4 is a job state of its own (`constraints`).
 
 ## 6. Open questions (with the defaults used; please correct)
 
@@ -266,6 +314,11 @@ planning logic. The API is described in [`ui.md`](ui.md).
   (the layout score counts them exactly).
 * Unused pins of a DIP are blocked (never touched).
 * The bus is only tried along the existing board edges. Adding a dedicated extra row is not tried.
+* Placement constraints: soft constraints are wishes (heavily weighted, not guaranteed). The
+  board only grows right and down from pinned parts, never left or up. Runs with pinned parts
+  take longer (35 s instead of 26 s on the op-amp board at the default effort), and pinning
+  usually costs some wire or jumpers. The Placement tab shows footprints, not routing, and it
+  checks conflicts on save, not while you click.
 * The Claude backend is implemented and tested against a mocked client only. There was no API
   key on the development machine.
 * The web UI was tested through its API and by driving the page in jsdom. It has not been seen

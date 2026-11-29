@@ -49,7 +49,7 @@ That opens the page in your default browser. To enable Claude inference, start i
 `ANTHROPIC_API_KEY=... python3 -m perfboard ui --open` (and `python3 -m pip install anthropic`).
 Stop it with Ctrl+C.
 
-The page has four steps:
+The page has five steps:
 
 1. **Netlist**: pick one of the bundled examples, upload a KiCad `.net` file, or paste one. Each
    one becomes a project in the workspace folder (`./perfboard-workspace/`, change it with
@@ -61,11 +61,19 @@ The page has four steps:
    your edits always win. **Re-run inference** refreshes the entries you haven't touched, with the
    heuristic, or with Claude when `ANTHROPIC_API_KEY` is set in the server's environment (the page
    says whether it is). **Reset** forgets one entry and infers it again.
-3. **Options & run**: the `layout` options (title, effort, seeds, time limit, maximum size in holes
-   or mm, fixed orientation, allow oversize, no bus rail). **Run** starts the layout in the
+3. **Placement** (optional): the board grid seen from the top, with the parts' footprints. Select
+   a part, then **lock** it by clicking a hole (“Click to place…”, then the hole for its pad 1) or by
+   typing its column and row. You can also set its rotation, lead span or mount (upright/flat), and
+   a soft **edge**, **region** or **near** constraint. Locked parts are drawn in blue, and the
+   last run's parts are drawn faintly. **Pin here** locks a part where the last run put it.
+   Conflicts (overlaps, out of bounds...) are listed as soon as you save. **Save & run** uses the
+   same run as step 4. Saved to `<name>.constraints.json`, the file the CLI reads too (see
+   [Placement constraints](#placement-constraints)).
+4. **Options & run**: the `layout` options (title, effort, seeds, time limit, maximum size in holes
+   or mm, fixed orientation, allow oversize, allow unrouted, no bus rail). **Run** starts the layout in the
    background with a live log and a **Cancel** button. Errors are shown with their meaning, for
    example exit code 3: no layout fits the maximum size, with the smallest size that worked.
-4. **Results**: stats (board size, leg bends, bridges, bare wires and their length, jumpers,
+5. **Results**: stats (board size, leg bends, bridges, bare wires and their length, jumpers,
    runtime), the connectivity check, top and mirrored bottom views, and the build guide one step at
    a time (Previous/Next or the arrow keys) with the snapshot of each step. Download links cover
    the SVG, HTML, Markdown and JSON outputs.
@@ -101,8 +109,15 @@ described in [`docs/ui.md`](docs/ui.md).
 * `--max-size COLSxROWS` (holes) or `--max-size-mm WxH` (millimetres, converted at 2.54 mm and
   rounded down): a hard limit on the board, see below. `--no-rotate` fixes the orientation, and
   `--allow-oversize` writes the best layout found when nothing fits.
+* `--constraints FILE`: placement constraints, see below (default: `<netlist>.constraints.json`
+  if it exists; `--no-constraints` ignores it). `--allow-unrouted` writes the best layout even
+  when the pinned parts leave connections unrouted.
 * `--inference heuristic|claude|auto`, `--parts FILE`, `-v` (prints the search progress),
-  `--report FILE` (a JSON summary of the run: exit code, fit, stats, check, runtime).
+  `--report FILE` (a JSON summary of the run: exit code, fit, stats, check, constraints, runtime).
+
+Exit codes: 0 = written and the check passes; 1 = written but the check fails; 2 = bad options
+or a malformed constraints file; 3 = nothing fits the maximum size; 4 = the placement
+constraints can't be met. Nothing is written for 2, 3 and 4.
 
 Results are deterministic: the same inputs and options give the same layout.
 
@@ -142,6 +157,100 @@ is 3. Smallest boards found per example (`scripts/min_size.py`):
 | multivibrator | 11x12 | 8x7 | 132 → 56 |
 | opamp_preamp | 13x15 | 12x10 | 195 → 120 |
 | regulator_7805 | 12x9 | 8x7 | 108 → 56 |
+
+### Placement constraints
+
+To place some parts yourself (a connector at the board edge, an IC where the socket already is)
+and let the planner place and route everything else around them, write a constraints file. By
+default this is `<netlist>.constraints.json`, which the CLI and the web UI's Placement tab both
+read and write:
+
+```json
+{"parts": {
+  "U1": {"at": [5, 3], "rot": 0},
+  "J2": {"at": "A5", "rot": 90, "note": "input on the left edge"},
+  "J3": {"edge": "right", "within": 0},
+  "R2": {"mount": "upright"},
+  "C1": {"near": "U1", "distance": 2},
+  "D1": {"region": [10, 0, 14, 4]}
+}}
+```
+
+**Coordinates** are board holes, 0-based, seen from the **top** (component side, not mirrored):
+column 0 is the left edge and row 0 the top edge. `[5, 3]` is the hole named F4 in the build guide,
+and you can also write `"F4"`. A part's position is the hole of its **pad 1** (for a `custom`
+package, the `(0, 0)` point of `custom_pins`). `rot` turns the part **clockwise** about pad 1, in
+steps of 90°. At 0°, two-lead parts and SIPs run to the right from pad 1, and a DIP has pin 1 at
+the top left with its pins running down. Mirroring isn't offered: a through-hole part can't be
+mounted mirrored.
+
+| Key | Kind | Meaning |
+|---|---|---|
+| `at` + `rot` | hard | fixed position and rotation (`rot` defaults to 0). The part never moves and is never swapped |
+| `rot` alone | hard | fixed rotation; the part can still move |
+| `span` / `mount` | hard | axial parts: lock the lead span (`1` = upright), or `upright` / `flat` |
+| `edge` + `within` | soft | `left`, `right`, `top` or `bottom`: its nearest pad at most `within` holes from that edge (default 1; 0 = in the outermost column or row) |
+| `region` | soft | `[col0, row0, col1, row1]` (inclusive): all its pads inside the rectangle |
+| `near` + `distance` | soft | its nearest pad at most `distance` holes (rows + columns, default 3) from the nearest pad of that part |
+
+Hard constraints are met exactly, and the checker verifies each one. Soft ones weigh more in the
+score than several jumpers (300 + 30 per hole missed), so a layout that meets them beats any that
+doesn't. They can still be missed if routing needs it, and each one is reported as met or not.
+
+**Board.** With pinned parts, the board's top-left hole is (0, 0) as you wrote it. The board grows
+to the right and down as far as needed, plus a margin of 1–2 holes on those sides. Free parts may
+use any hole from column 0 and row 0. With `--max-size`, positions are relative to that board, it
+is used as given (not turned by 90°), and a pinned part outside it is an error.
+
+**Conflicts are found before planning** (exit code 4, nothing written): unknown references, two
+pinned parts that overlap, a pinned part off the board or outside the size limit, a region too
+small for its part or outside the limit, a pinned part outside its own region or edge, `near`
+itself or an unknown part, a span lock on a non-axial part. A malformed file (bad JSON, `rot: 45`,
+unknown keys) gives exit code 2. If the pinned parts leave connections that can't be routed, the
+run also stops with exit code 4. It says which connections failed, and whether a quick search
+without the constraints routes everything (and on what board):
+
+```console
+$ .venv/bin/python -m perfboard constraints examples/opamp_preamp.net --constraints examples/constraints/opamp_preamp.pinned.json
+Constraints from examples/constraints/opamp_preamp.pinned.json (holes, 0-based, top view; column 0 = left edge, row 0 = top edge):
+  U1     hard      fixed at F4 (column 5, row 3), rotation 0°   # DIP-8 socket, pin 1 top left
+  J2     hard      fixed at A5 (column 0, row 4), rotation 90°   # input connector on the left edge
+  J3     soft      at the right edge   # output connector on the right edge
+  J1     soft      at the top edge   # power connector on the top edge
+Pinned parts: the board's top-left hole is column 0, row 0; the board grows to the right and down as needed.
+No conflicts found.
+
+$ .venv/bin/python -m perfboard layout examples/opamp_preamp.net --constraints examples/constraints/opamp_preamp.pinned.json -o out/opamp-pinned
+opamp_preamp: board 16 x 10 holes (40.6 x 25.4 mm); 22 leg bends, 16 solder bridges, 5 bare wires (22 holes), 2 jumpers  [291 routed layouts tried in 34.9 s]
+  OK: physical connectivity matches the netlist; no shorts; all design rules pass.
+  constraints: 4 of 4 hard constraint(s) met (positions, rotations, spans); 2 of 2 soft (edge/region/near) met.
+```
+
+`perfboard constraints NETLIST` prints the effective constraints and any conflict without
+planning (add `--max-size` to check against a board). `perfboard check` also verifies the
+constraints file next to the netlist (or `--constraints FILE`). The `--report` JSON has a
+`constraints` section listing every constraint with `ok` and a detail.
+
+Two example files are in [`examples/constraints/`](examples/constraints/). Their results are in
+`examples/out/opamp_preamp_pinned/` and `examples/out/lm317_psu_edges/`:
+
+| | Board | Legs | Bridges | Bare wires (holes) | Jumpers | Time |
+|---|---|---|---|---|---|---|
+| `opamp_preamp`, free | 13 × 15 | 21 | 17 | 3 (22) | 0 | 26 s |
+| `opamp_preamp`, U1 at F4 and J2 at A5 pinned, J3 right edge, J1 top edge | 16 × 10 | 22 | 16 | 5 (22) | 2 | 35 s |
+| `lm317_psu`, free | 15 × 12 | 26 | 9 | 1 (4) | 0 | 24 s |
+| `lm317_psu`, J1 (AC in) on the left edge, J2 (out) on the right edge | 14 × 11 | 28 | 8 | 1 (7) | 0 | 27 s |
+
+| `opamp_preamp` free | `opamp_preamp` with U1 and J2 pinned |
+|---|---|
+| <img src="docs/img/opamp_preamp_top.png" width="360" alt="op-amp, free placement"> | <img src="docs/img/opamp_preamp_pinned_top.png" width="400" alt="op-amp with U1 and J2 pinned"> |
+| `lm317_psu` free | `lm317_psu` with the connectors on opposite edges |
+| <img src="docs/img/lm317_psu_top.png" width="360" alt="LM317, free placement"> | <img src="docs/img/lm317_psu_edges_top.png" width="360" alt="LM317, connectors on opposite edges"> |
+
+Pinning has a price: the op-amp board needs 2 jumpers instead of none, because U1 and J2 can no
+longer move to where the routing is easiest. The edge wishes on the LM317 board cost almost
+nothing. Without a constraints file the results are exactly the same as before: all seven
+example layouts are byte-identical.
 
 ### Part inference: Claude or offline
 
@@ -326,10 +435,13 @@ and open it in any browser. It's a single self-contained file. On a remote box, 
 The tests cover the netlist parser (including a real KiCad 8 export shape and KiCad 5 unquoted
 atoms), heuristic inference, the parts file merge rules, the Claude inferrer with a mocked client,
 the checker (shorts, splits, every design rule, jumpers over bodies), router and planner unit
-cases (cost model, jumpers, bus rail, upright parts, span options), and end-to-end runs where
-**every example layout must pass the checker**. `tests/test_ui.py` starts the web server on a
+cases (cost model, jumpers, bus rail, upright parts, span options), placement constraints
+(file format, every conflict, pinned parts that don't move, soft constraints met, unroutable
+pins, the size limit, unchanged results without constraints, CLI exit codes), and end-to-end
+runs where **every example layout must pass the checker**. `tests/test_ui.py` starts the web server on a
 free port and runs layouts through the API: a normal run, a run that doesn't fit the size
-limit, a cancelled run, parts edits shared with the CLI, and the request guards. It also runs
+limit, a cancelled run, parts edits shared with the CLI, the Placement tab's endpoints (conflicts,
+exit code 4, a constrained run, the same file as the CLI), and the request guards. It also runs
 the page's JS logic tests with `node`, if node is installed. If jsdom is available
 (`PERFBOARD_JSDOM=<node_modules folder>`), it also drives the real page through the whole
 workflow (`tests/js/ui_dom_check.mjs`).
@@ -340,6 +452,7 @@ workflow (`tests/js/ui_dom_check.mjs`).
 perfboard/netlist.py     KiCad .net S-expression parser (+ writer used for examples)
 perfboard/parts.py       PartSpec, footprint geometry, collision shapes, hole names
 perfboard/infer/         heuristic.py, claude.py, parts-file merge (__init__.py)
+perfboard/constraints.py placement constraints: file format, validation, measuring
 perfboard/placement.py   simulated-annealing placement (initial placements)
 perfboard/router.py      leg/bridge/wire/jumper router, negotiated congestion, bus rail
 perfboard/checker.py     independent connectivity + design-rule checker

@@ -18,19 +18,23 @@ or cross-site `Origin`).
 | `PUT /api/projects/{id}/parts` | `{"parts": [{"ref": "R1", "reach": 3, ...}]}`: only the fields that changed. They are validated and written to the parts file, and edited entries become `source: "user"` |
 | `POST /api/projects/{id}/infer` | `{"mode": "heuristic"\|"claude"\|"auto"}`: inference runs again on the entries you have not edited or confirmed |
 | `DELETE /api/projects/{id}/parts/{ref}` | forget one entry, which is then inferred again |
-| `PUT /api/projects/{id}/options` | `{seeds, effort, time_limit, no_bus, max_size, max_size_mm, no_rotate, allow_oversize, title, inference}`, checked as the CLI would check them |
+| `PUT /api/projects/{id}/options` | `{seeds, effort, time_limit, no_bus, max_size, max_size_mm, no_rotate, allow_oversize, allow_unrouted, title, inference}`, checked as the CLI would check them |
+| `GET /api/projects/{id}/placement` | the Placement tab's data: `parts` (ref, value, package, `span_choices`, `geom` = per rotation 0/90/180/270 the pads `[name, dx, dy]` relative to pad 1 and the body shape), `constraints` (the saved file's `parts`), `conflicts` (what the CLI would refuse with exit code 4), `board` (size to show and where it comes from), `max_size`, `result` (last run: board size and per part `x`, `y`, `rot`, `span`, `pads`, `body`), `file` |
+| `PUT /api/projects/{id}/constraints` | `{"parts": {"R1": {"at": [3, 1], "rot": 90}, "J1": {"edge": "left"}}}`: the whole set (the constraints file's format). Malformed entries or unknown parts: 400. Conflicts are saved and returned in `conflicts`. An empty set deletes the file. Returns the same as `GET .../placement` |
 | `POST /api/projects/{id}/run` | optional options body (saved first). Starts the layout job and returns `202` with the job. Only one job runs at a time |
-| `GET /api/jobs/{job}?since=N` | `state` (`running`, `done`, `failed`, `oversize`, `cancelled`, `error`), `exit_code`, `message`, `elapsed`, log lines from N on, and `report` once finished |
+| `GET /api/jobs/{job}?since=N` | `state` (`running`, `done`, `failed`, `oversize`, `constraints`, `cancelled`, `error`), `exit_code`, `message`, `elapsed`, log lines from N on, and `report` once finished |
 | `POST /api/jobs/{job}/cancel` | stop the run. Nothing from it is kept |
 | `GET /api/projects/{id}/result` | latest layout: `stats`, `check`, `check_lines`, `report` (runtime, fit, rotation, bus), `steps` (title, lines, side), `files` |
 | `GET /api/projects/{id}/steps/{n}.svg` | snapshot of build step n |
 | `GET /api/projects/{id}/files/{name}` | `top.svg`, `bottom.svg`, `index.html`, `build_guide.md`, `layout.json`, `report.json`, `log.txt`. Add `?download=1` for an attachment, or `?job=` for a specific run |
-| `GET /api/projects/{id}/source/netlist` · `.../source/parts` | the netlist or the parts file |
+| `GET /api/projects/{id}/source/netlist` · `.../source/parts` · `.../source/constraints` | the netlist, the parts file or the constraints file |
 
 Exit codes of a run: 0 = written and the check passes; 1 = written but the check fails; 2 = the
-CLI rejected the options; 3 = no layout fits the maximum size, and nothing was written.
+CLI rejected the options (or the constraints file is malformed); 3 = no layout fits the maximum
+size; 4 = the placement constraints can't be met (a conflict, or the pinned parts leave
+connections unrouted). Nothing is written for 2, 3 and 4.
 
 Workspace (default `./perfboard-workspace/`, git-ignored, set with `--workspace`):
-`<id>/project.json`, `<id>/<name>.net`, `<id>/<name>.parts.json` (the CLI's format, so
+`<id>/project.json`, `<id>/<name>.net`, `<id>/<name>.parts.json`, `<id>/<name>.constraints.json` (the CLI's formats, so
 `perfboard layout <id>/<name>.net` works on it too), and `<id>/runs/<job>/`. Only the newest run
 that wrote a layout is kept, plus the last run's log.

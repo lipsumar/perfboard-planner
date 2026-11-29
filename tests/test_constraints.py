@@ -283,3 +283,12 @@ def test_cli_default_file_report_and_check(tmp_path, capsys):
     assert main(["layout", str(net), "--seeds", "2", "--effort", "1", "-o", str(out),
                  "--no-constraints"]) == 0
     assert "Constraints from" not in capsys.readouterr().err
+
+
+def test_default_run_still_matches_the_committed_example(tmp_path):
+    """No constraints file: the CLI reproduces the committed layout byte for byte (all seven
+    examples were checked this way when constraints were added; this one is quick)."""
+    out = tmp_path / "o"
+    assert main(["layout", str(EX / "led_resistor.net"), "--inference", "heuristic",
+                 "-o", str(out), "--title", "led_resistor"]) == 0
+    assert (out / "layout.json").read_bytes() == (EX / "out" / "led_resistor" / "layout.json").read_bytes()

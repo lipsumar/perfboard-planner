@@ -26,6 +26,11 @@
   unless `--allow-oversize`. Smallest sizes per example: `bench/min_size.md` (`scripts/min_size.py`).
 - Web UI (`perfboard ui`, `perfboard/ui/`, API in docs/ui.md, design §5): stdlib http.server + vanilla
   JS, no build/CDN. Thin API over workspace.py; layout runs = the CLI in a subprocess
-  (`--report` JSON), so CLI/UI share options, exit codes, parts file. Tabs are a registry in app.js
-  (next task: fixed-position constraints goes there). Page test: `PERFBOARD_JSDOM=<node_modules>`
+  (`--report` JSON), so CLI/UI share options, exit codes, parts file. Tabs are a registry in app.js.
+- Placement constraints (`constraints.py`, design §3): separate file `<netlist>.constraints.json`
+  (or `--constraints`), never in the parts file. Coords = holes 0-based, top view, anchor = pad 1,
+  rot clockwise. Hard: at/rot/span/mount (checker verifies); soft: edge/region/near (score
+  300+30/hole). Pinned parts => absolute frame, origin top-left, board grows right/down, max-size
+  not rotated. Exit 4 = conflict or unroutable pins. No constraints file => byte-identical results
+  (keep it so: the no-constraint path must not consume RNG differently). Page test: `PERFBOARD_JSDOM=<node_modules>`
   enables tests/js/ui_dom_check.mjs (jsdom isn't a project dependency).
