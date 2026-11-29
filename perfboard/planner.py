@@ -1,18 +1,36 @@
-"""Top-level pipeline: try several placements x net orders x margins, keep the best."""
+"""Top-level pipeline: placement and routing optimised together.
+
+1. Simulated-annealing placements (several seeds and area weights, flat and
+   shorter lead spans), each routed quickly on two board margins.
+2. The best few are refined by local search *with routing in the loop*: move a
+   part by a hole or two, rotate it, swap two parts, or change the lead span of
+   an axial part (shorter, or standing upright). A move is kept when the routed
+   layout scores no worse.
+3. A power/ground bus (a rail along one board edge) is tried for GND-like and
+   supply nets; it is kept only when it scores better.
+
+The score (router.score) counts jumpers, bare wires (count, length, turns),
+solder bridges, leg bends, upright parts and, as a secondary goal, board area."""
 from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+import re
+import time
+from dataclasses import dataclass, replace
 
 from .checker import CheckResult, check
 from .layout import Layout, PlacedPart
 from .netlist import Netlist
-from .parts import PartSpec
+from .parts import PartSpec, parts_conflict
 from .placement import place
-from .router import net_orders, route, score
+from .router import route, score
 
 AREA_WEIGHTS = (0.08, 0.02, 0.15, 0.04)
+REFINE_T0, REFINE_T1 = 6.0, 0.3
+EDGES = ("bottom", "top", "left", "right")
+BUS_NAME = re.compile(r"^(gnd|agnd|dgnd|vss|0|v-|-v|com|vcc|vdd|v\+|\+v|\+?\d+v\d*|vin|vbat|vout|vraw)$",
+                      re.I)
 
 
 @dataclass
@@ -21,41 +39,246 @@ class PlanResult:
     check: CheckResult
     score: float
     tried: int
+    seconds: float = 0.0
+    bus: tuple | None = None   # (net, edge) when a power/ground rail was used
+
+
+@dataclass
+class _Cand:
+    pos: dict          # ref -> (x, y, rot), any origin
+    spans: dict        # ref -> span (axial parts with options)
+    margin: int
+    bus: tuple | None  # (net, edge) or None
+    score: float = math.inf
+    layout: Layout | None = None
+
+
+class _Planner:
+    def __init__(self, netlist: Netlist, specs: dict[str, PartSpec], effort: int, log):
+        self.nl = netlist
+        self.specs = specs
+        self.effort = max(1, effort)
+        self.log = log
+        self._spec_cache: dict = {}
+        self.tried = 0
+        self.quick = dict(iterations=6, passes=2)
+        self.full = dict(iterations=16, passes=4)
+
+    # ------------------------------------------------------------ geometry
+    def spec(self, ref: str, span: int) -> PartSpec:
+        base = self.specs[ref]
+        if span == base.span:
+            return base
+        key = (ref, span)
+        s = self._spec_cache.get(key)
+        if s is None:
+            s = replace(base, span=span)
+            if span == 1:
+                s.height = max(s.height, 3)
+            self._spec_cache[key] = s
+        return s
+
+    def build(self, c: _Cand):
+        parts = {r: PlacedPart(r, self.spec(r, c.spans.get(r, self.specs[r].span)), x, y, rot)
+                 for r, (x, y, rot) in c.pos.items()}
+        b = {r: p.bounds() for r, p in parts.items()}
+        minx = min(math.floor(v[0] + 0.5) for v in b.values())
+        miny = min(math.floor(v[1] + 0.5) for v in b.values())
+        dx, dy = c.margin - minx, c.margin - miny
+        for p in parts.values():
+            p.x += dx
+            p.y += dy
+        maxx = max(v[2] for v in b.values()) + dx
+        maxy = max(v[3] for v in b.values()) + dy
+        W = math.ceil(maxx - 0.5) + 1 + c.margin
+        H = math.ceil(maxy - 0.5) + 1 + c.margin
+        return parts, W, H
+
+    @staticmethod
+    def collides(parts: dict[str, PlacedPart], moved) -> bool:
+        geo = {r: (p.shape(), list(p.pads().values())) for r, p in parts.items()}
+        for r in moved:
+            for o in parts:
+                if o != r and (o not in moved or o < r):
+                    if parts_conflict(*geo[r], *geo[o]):
+                        return True
+        return False
+
+    def bus_holes(self, bus, W: int, H: int):
+        if not bus:
+            return None
+        net, edge = bus
+        if edge == "bottom":
+            holes = [(x, H - 1) for x in range(W)]
+        elif edge == "top":
+            holes = [(x, 0) for x in range(W)]
+        elif edge == "left":
+            holes = [(0, y) for y in range(H)]
+        else:
+            holes = [(W - 1, y) for y in range(H)]
+        return (net, holes)
+
+    # ------------------------------------------------------------ evaluation
+    def evaluate(self, c: _Cand, settings=None) -> float:
+        parts, W, H = self.build(c)
+        res = route(self.nl, parts, W, H, bus=self.bus_holes(c.bus, W, H), **(settings or self.quick))
+        self.tried += 1
+        c.layout = res.layout
+        c.score = score(res.layout)
+        return c.score
+
+    # ------------------------------------------------------------ phases
+    def initial(self, seeds: int, margins, iterations) -> list[_Cand]:
+        cands = []
+        for seed in range(seeds):
+            area_w = AREA_WEIGHTS[seed % len(AREA_WEIGHTS)]
+            # odd seeds start from the second (shorter) span option of axial parts
+            spans = {}
+            for r, s in self.specs.items():
+                ch = s.span_choices()
+                if len(ch) > 1:
+                    spans[r] = ch[1] if seed % 2 and ch[1] != 1 else ch[0]
+            sp = {r: self.spec(r, spans.get(r, s.span)) for r, s in self.specs.items()}
+            pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w)
+            for m in margins:
+                c = _Cand(dict(pos), dict(spans), m, None)
+                self.evaluate(c)
+                cands.append(c)
+            if self.log:
+                b = min(cands, key=lambda c: c.score)
+                self.log(f"  seed {seed}: best so far {b.score:.1f} ({_brief(b.layout)})")
+        return cands
+
+    def costly_parts(self, c: _Cand) -> list[str]:
+        """Parts on nets that currently need a bare wire or a jumper, or failed."""
+        bad = {k.net for k in c.layout.conductors if k.kind in ("wire", "jumper")}
+        bad |= {u.split(":")[0] for u in c.layout.unrouted}
+        return sorted({ref for n in self.nl.routable_nets() if n.name in bad for ref, _ in n.nodes})
+
+    def moves(self, c: _Cand, rng: random.Random, focus: list[str]) -> tuple[_Cand, list[str]] | None:
+        refs = list(c.pos)
+        pos = dict(c.pos)
+        spans = dict(c.spans)
+        pick = (lambda: rng.choice(focus)) if focus and rng.random() < 0.6 else (lambda: rng.choice(refs))
+        kind = rng.random()
+        if kind < 0.40:
+            r = pick()
+            x, y, rot = pos[r]
+            dx, dy = rng.choice(((1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2)))
+            pos[r] = (x + dx, y + dy, rot)
+            moved = [r]
+        elif kind < 0.62:
+            r = pick()
+            x, y, rot = pos[r]
+            pos[r] = (x, y, (rot + rng.choice((1, 2, 3))) % 4)
+            moved = [r]
+        elif kind < 0.80 and len(refs) > 1:
+            a = pick()
+            b = rng.choice([r for r in refs if r != a])
+            (xa, ya, ra), (xb, yb, rb) = pos[a], pos[b]
+            pos[a], pos[b] = (xb, yb, ra), (xa, ya, rb)
+            moved = [a, b]
+        else:
+            opts = [r for r in refs if len(self.specs[r].span_choices()) > 1]
+            if not opts:
+                return None
+            r = rng.choice(opts)
+            ch = [s for s in self.specs[r].span_choices() if s != spans.get(r, self.specs[r].span)]
+            spans[r] = rng.choice(ch)
+            moved = [r]
+        return _Cand(pos, spans, c.margin, c.bus), moved
+
+    def refine(self, c: _Cand, steps: int, rng: random.Random, deadline: float) -> _Cand:
+        """Annealed local search with routing in the loop (`steps` routed
+        evaluations); worse moves are sometimes accepted early on, the best
+        layout seen is returned."""
+        cur = best = c
+        focus = self.costly_parts(cur)
+        done = attempts = 0
+        while done < steps and attempts < steps * 20 and time.time() < deadline:
+            attempts += 1
+            mv = self.moves(cur, rng, focus)
+            if mv is None:
+                continue
+            cand, moved = mv
+            parts, _, _ = self.build(cand)
+            if self.collides(parts, moved):
+                continue
+            t = REFINE_T0 * (REFINE_T1 / REFINE_T0) ** (done / max(1, steps)) if REFINE_T0 > 0 else 0
+            done += 1
+            d = self.evaluate(cand) - cur.score
+            if d <= 0 or (REFINE_T0 > 0 and rng.random() < math.exp(-d / t)):
+                if d != 0:
+                    focus = self.costly_parts(cand)
+                cur = cand
+                if cur.score < best.score:
+                    best = cur
+        return best
+
+    def bus_variants(self, c: _Cand) -> list[_Cand]:
+        nets = [n for n in self.nl.routable_nets() if len(n.nodes) >= 4 and BUS_NAME.match(n.name)]
+        nets.sort(key=lambda n: -len(n.nodes))
+        out = []
+        for net in nets[:2]:
+            for edge in EDGES:
+                out.append(_Cand(dict(c.pos), dict(c.spans), c.margin, (net.name, edge)))
+        return out
+
+
+def _brief(layout: Layout) -> str:
+    st = layout.stats()
+    return (f"{st['width']}x{st['height']}, {st['jumpers']} jumpers, {st['bare_wires']} wires/"
+            f"{st['bare_wire_length']} holes, {len(layout.unrouted)} unrouted")
+
+
+def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, effort: int = 1,
+         margins=(1, 2), iterations: int | None = None, bus: bool = True,
+         time_limit: float | None = None, log=None, random_orders: int | None = None,
+         steps: int | None = None) -> PlanResult:
+    """Place and route. `effort` scales the refinement work (1 = default, about
+    4x more time at 3); `time_limit` (seconds) stops the refinement early.
+    `random_orders` is accepted for backwards compatibility and ignored."""
+    t0 = time.time()
+    deadline = t0 + time_limit if time_limit else math.inf
+    p = _Planner(netlist, specs, effort, log)
+    if effort >= 2:
+        p.quick = dict(iterations=8, passes=3)
+    cands = p.initial(seeds, margins, iterations)
+    cands.sort(key=lambda c: c.score)
+    keep = cands[:min(len(cands), 1 + effort)]
+    n_parts = len(netlist.components)
+    if steps is None:
+        steps = int((18 + 2 * n_parts) * effort)
+    rng = random.Random(12345)
+    refined = []
+    for i, c in enumerate(keep):
+        # the best start gets the most work
+        r = p.refine(c, steps if i == 0 else steps // 2, rng, deadline)
+        refined.append(r)
+        if log:
+            log(f"  refine #{i}: {c.score:.1f} -> {r.score:.1f} ({_brief(r.layout)})")
+    best = min(refined, key=lambda c: c.score)
+    if bus:
+        for v in p.bus_variants(best):
+            p.evaluate(v)
+            if v.score < best.score:
+                if log:
+                    log(f"  bus {v.bus[0]} along the {v.bus[1]} edge: {best.score:.1f} -> {v.score:.1f}")
+                best = v
+        if best.bus:
+            best = p.refine(best, steps // 3, rng, deadline)
+    # final polish with more negotiation rounds; keep whichever is better
+    final = _Cand(best.pos, best.spans, best.margin, best.bus)
+    p.evaluate(final, p.full)
+    if final.score < best.score:
+        best = final
+    layout = best.layout
+    return PlanResult(layout=layout, check=check(layout, netlist), score=best.score, tried=p.tried,
+                      seconds=time.time() - t0, bus=best.bus)
 
 
 def build_parts(netlist: Netlist, specs: dict[str, PartSpec],
                 placement: dict[str, tuple[int, int, int]], margin: int):
-    parts = {r: PlacedPart(r, specs[r], x + margin, y + margin, rot)
-             for r, (x, y, rot) in placement.items()}
-    maxx = maxy = 0.0
-    for p in parts.values():
-        x0, y0, x1, y1 = p.bounds()
-        maxx, maxy = max(maxx, x1), max(maxy, y1)
-    W = math.ceil(maxx - 0.5) + 1 + margin
-    H = math.ceil(maxy - 0.5) + 1 + margin
-    return parts, W, H
-
-
-def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, random_orders: int = 3,
-         margins=(1, 2), iterations: int | None = None, log=None) -> PlanResult:
-    best = None
-    tried = 0
-    for seed in range(seeds):
-        # Diversity: alternate between compact and roomier placements.
-        area_w = AREA_WEIGHTS[seed % len(AREA_WEIGHTS)]
-        placement = place(netlist, specs, seed=seed, iterations=iterations, area_w=area_w)
-        rng = random.Random(1000 + seed)
-        for margin in margins:
-            parts, W, H = build_parts(netlist, specs, placement, margin)
-            for order in net_orders(netlist, parts, random_orders, rng):
-                res = route(netlist, parts, W, H, order)
-                tried += 1
-                s = score(res.layout)
-                if best is None or s < best[0]:
-                    best = (s, res.layout)
-        if log:
-            st = best[1].stats()
-            log(f"  seed {seed}: best so far score {best[0]:.1f} ({st['board']}, "
-                f"{st['jumpers']} jumpers, {st['bare_wires']} wires, {len(best[1].unrouted)} unrouted)")
-    s, layout = best
-    return PlanResult(layout=layout, check=check(layout, netlist), score=s, tried=tried)
+    """Placed parts and board size for a placement from `place` (kept for scripts/tests)."""
+    p = _Planner(netlist, specs, 1, None)
+    return p.build(_Cand(placement, {}, margin, None))

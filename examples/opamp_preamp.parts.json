@@ -1,5 +1,5 @@
 {
- "_help": "Physical data per component, inferred automatically. Edit freely: entries in this file always win over inference. Set \"confirmed\": true to keep an entry even if the netlist value changes. Units are 2.54 mm grid steps. 'reach' = how far a lead can be bent along the back. Packages: axial, radial, to92, to220, dip, sip, custom.",
+ "_help": "Physical data per component, inferred automatically. Edit freely: entries in this file always win over inference. Set \"confirmed\": true to keep an entry even if the netlist value changes. Units are 2.54 mm grid steps. 'reach' = how far a lead can be bent along the back. 'span_options' (axial only) = lead spacings the planner may choose from, 1 = standing upright; [] = always 'span'. Packages: axial, radial, to92, to220, dip, sip, custom.",
  "parts": [
   {
    "ref": "U1",
@@ -7,6 +7,7 @@
    "package": "dip",
    "pins": 8,
    "span": 4,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 0,
@@ -21,7 +22,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "LM358|Amplifier_Operational:LM358||pins=1,2,3,4,5,6,7,8",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"ic\", \"package\": \"dip\", \"pin_map\": {}, \"pins\": 8, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"ic\", \"package\": \"dip\", \"pin_map\": {}, \"pins\": 8, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": []}"
   },
   {
    "ref": "R1",
@@ -29,6 +30,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -38,12 +44,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R2",
@@ -51,6 +57,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -60,12 +71,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R3",
@@ -73,6 +84,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -82,12 +98,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R4",
@@ -95,6 +111,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -104,12 +125,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "100k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R5",
@@ -117,6 +138,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -126,12 +152,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R6",
@@ -139,6 +165,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -148,12 +179,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "22k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "R7",
@@ -161,6 +192,11 @@
    "package": "axial",
    "pins": 2,
    "span": 4,
+   "span_options": [
+    4,
+    3,
+    1
+   ],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 4,
@@ -170,12 +206,12 @@
    "pin_labels": {},
    "pin_map": {},
    "custom_pins": {},
-   "notes": "1/4 W axial, lying flat, 10.16 mm",
+   "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
    "source": "heuristic",
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10k|Device:R||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"resistor\", \"package\": \"axial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 4, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 4, \"span_options\": [4, 3, 1]}"
   },
   {
    "ref": "C1",
@@ -183,6 +219,7 @@
    "package": "radial",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 5.0,
    "reach": 3,
@@ -200,7 +237,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10uF|Device:C_Polarized||pins=1,2",
-   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "C2",
@@ -208,6 +245,7 @@
    "package": "radial",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 4.0,
    "reach": 3,
@@ -222,7 +260,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "100nF|Device:C||pins=1,2",
-   "_inferred": "{\"body_mm\": 4.0, \"custom_pins\": {}, \"kind\": \"capacitor\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 4.0, \"custom_pins\": {}, \"kind\": \"capacitor\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "C3",
@@ -230,6 +268,7 @@
    "package": "radial",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 5.0,
    "reach": 3,
@@ -247,7 +286,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "1uF|Device:C_Polarized||pins=1,2",
-   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "C4",
@@ -255,6 +294,7 @@
    "package": "radial",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 4.0,
    "reach": 3,
@@ -269,7 +309,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10nF|Device:C||pins=1,2",
-   "_inferred": "{\"body_mm\": 4.0, \"custom_pins\": {}, \"kind\": \"capacitor\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 4.0, \"custom_pins\": {}, \"kind\": \"capacitor\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "C5",
@@ -277,6 +317,7 @@
    "package": "radial",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 5.0,
    "reach": 3,
@@ -294,7 +335,7 @@
    "confidence": "high",
    "confirmed": false,
    "fingerprint": "10uF|Device:C_Polarized||pins=1,2",
-   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 5.0, \"custom_pins\": {}, \"kind\": \"electrolytic\", \"package\": \"radial\", \"pin_map\": {}, \"pins\": 2, \"reach\": 3, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "J1",
@@ -302,6 +343,7 @@
    "package": "sip",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 0,
@@ -316,7 +358,7 @@
    "confidence": "medium",
    "confirmed": false,
    "fingerprint": "PWR|Connector_Generic:Conn_01x02||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "J2",
@@ -324,6 +366,7 @@
    "package": "sip",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 0,
@@ -338,7 +381,7 @@
    "confidence": "medium",
    "confirmed": false,
    "fingerprint": "IN|Connector_Generic:Conn_01x02||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   },
   {
    "ref": "J3",
@@ -346,6 +389,7 @@
    "package": "sip",
    "pins": 2,
    "span": 1,
+   "span_options": [],
    "row_spacing": 3,
    "body_mm": 0.0,
    "reach": 0,
@@ -360,7 +404,7 @@
    "confidence": "medium",
    "confirmed": false,
    "fingerprint": "OUT|Connector_Generic:Conn_01x02||pins=1,2",
-   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1}"
+   "_inferred": "{\"body_mm\": 0.0, \"custom_pins\": {}, \"kind\": \"connector\", \"package\": \"sip\", \"pin_map\": {}, \"pins\": 2, \"reach\": 0, \"reach_per_pin\": {}, \"row_spacing\": 3, \"span\": 1, \"span_options\": []}"
   }
  ]
 }

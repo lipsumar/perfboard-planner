@@ -265,22 +265,42 @@ class Router:
             st = (h, -1, 0, 0, M0, reach) if reach > 0 else (h, -1, -1, 0, M0, 0)
             dist[st] = d0
             parent[st] = None
-            heap.append((d0, next(tick), st, False))
+            heap.append((d0, next(tick), st, 0, d0))
         heapq.heapify(heap)
         price = {}
         W, H = self.W, self.H
         owner = self.owner
         lead_holes, body = self.lead_holes, self.body
-        relax = self._relax
+        push, pop = heapq.heappush, heapq.heappop
+        hop_min = JUMPER_BASE + 2 * JUMPER_STEP
+        INF = 1e18
         while heap:
-            d, _, st, terminal = heapq.heappop(heap)
-            if terminal:
+            d, _, st, kind, d_st = pop(heap)
+            if kind == 1:   # terminal
                 return d, st, parent
-            if d > dist.get(st, 1e18):
+            if kind == 2:   # deferred jumper hops from st (cost so far d_st)
+                h = st[0]
+                for e, L, leads, k in self._hop_list(h):
+                    o = owner.get(e)
+                    if (o is not None and o != net) or e in lead_holes:
+                        continue
+                    ex = price.get(e)
+                    if ex is None:
+                        ex = price[e] = self._extra(e, net, mine)
+                    nd = d_st + JUMPER_BASE + JUMPER_STEP * L + JUMPER_OVER_LEAD * leads + ex
+                    if self.jumpers:
+                        nd += self._stack_penalty(h, e)
+                    ns = (e, -1, -1, 0, M0, 0)
+                    if nd < dist.get(ns, INF):
+                        dist[ns] = nd
+                        parent[ns] = st
+                        push(heap, (nd, next(tick), ns, 0, nd))
+                continue
+            if d > dist.get(st, INF):
                 continue
             h, di, legs, corners, mid, reach = st
             if h in finish and parent[st] is not None:
-                heapq.heappush(heap, (d + finish[h], next(tick), st, True))
+                push(heap, (d + finish[h], next(tick), st, 1, d))
                 if finish[h] == 0.0:
                     continue  # reached the tree: never extend through it
             back = di ^ 1 if di != -1 else -1
@@ -300,40 +320,33 @@ class Router:
                 if legs >= 0:
                     nc = corners + (1 if turn else 0)
                     if legs + 1 <= reach and nc <= 1:
-                        relax(heap, tick, dist, parent, st, (n, k, legs + 1, nc, M0, reach),
-                              d + LEG_STEP + (LEG_BASE if legs == 0 else 0.0) + ex)
-                    relax(heap, tick, dist, parent, st, (n, k, -1, 0, M1, 0), d + BRIDGE + ex)
+                        ns = (n, k, legs + 1, nc, M0, reach)
+                        nd = d + LEG_STEP + (LEG_BASE if legs == 0 else 0.0) + ex
+                        if nd < dist.get(ns, INF):
+                            dist[ns] = nd
+                            parent[ns] = st
+                            push(heap, (nd, next(tick), ns, 0, nd))
+                    ns = (n, k, -1, 0, M1, 0)
+                    nd = d + BRIDGE + ex
                 elif mid == M0:
-                    relax(heap, tick, dist, parent, st, (n, k, -1, 0, M1, 0), d + BRIDGE + ex)
+                    ns = (n, k, -1, 0, M1, 0)
+                    nd = d + BRIDGE + ex
                 elif mid == M1:
-                    relax(heap, tick, dist, parent, st, (n, k, -1, 0, M2T if turn else M2, 0),
-                          d + BRIDGE + ex)
+                    ns = (n, k, -1, 0, M2T if turn else M2, 0)
+                    nd = d + BRIDGE + ex
                 elif mid == M2 or mid == M2T:
-                    c = WIRE_BASE + 3 * WIRE_STEP - 2 * BRIDGE + WIRE_TURN * ((mid == M2T) + turn)
-                    relax(heap, tick, dist, parent, st, (n, k, -1, 0, MW, 0), d + c + ex)
+                    ns = (n, k, -1, 0, MW, 0)
+                    nd = d + WIRE_BASE + 3 * WIRE_STEP - 2 * BRIDGE + WIRE_TURN * ((mid == M2T) + turn) + ex
                 else:
-                    relax(heap, tick, dist, parent, st, (n, k, -1, 0, MW, 0),
-                          d + WIRE_STEP + (WIRE_TURN if turn else 0.0) + ex)
+                    ns = (n, k, -1, 0, MW, 0)
+                    nd = d + WIRE_STEP + (WIRE_TURN if turn else 0.0) + ex
+                if nd < dist.get(ns, INF):
+                    dist[ns] = nd
+                    parent[ns] = st
+                    push(heap, (nd, next(tick), ns, 0, nd))
             if jumpers and h not in lead_holes and h not in body:
-                for e, L, leads, k in self._hop_list(h):
-                    o = owner.get(e)
-                    if (o is not None and o != net) or e in lead_holes:
-                        continue
-                    ex = price.get(e)
-                    if ex is None:
-                        ex = price[e] = self._extra(e, net, mine)
-                    c = JUMPER_BASE + JUMPER_STEP * L + JUMPER_OVER_LEAD * leads + ex
-                    if self.jumpers:
-                        c += self._stack_penalty(h, e)
-                    relax(heap, tick, dist, parent, st, (e, -1, -1, 0, M0, 0), d + c)
+                push(heap, (d + hop_min, next(tick), st, 2, d))
         return None
-
-    @staticmethod
-    def _relax(heap, tick, dist, parent, st, ns, nd):
-        if nd < dist.get(ns, 1e18):
-            dist[ns] = nd
-            parent[ns] = st
-            heapq.heappush(heap, (nd, next(tick), ns, False))
 
     @staticmethod
     def _states(parent, st) -> list:

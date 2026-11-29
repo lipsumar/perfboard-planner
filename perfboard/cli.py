@@ -60,14 +60,15 @@ def cmd_layout(args) -> int:
     if inferred:
         _log(f"Inferred physical data for {', '.join(inferred)} -> {parts_path} (review/edit it)")
     _log(f"Planning {len(netlist.components)} parts, {len(netlist.routable_nets())} nets...")
-    res = plan(netlist, specs, seeds=args.seeds, log=_log if args.verbose else None)
+    res = plan(netlist, specs, seeds=args.seeds, effort=args.effort, bus=not args.no_bus,
+               time_limit=args.time_limit, log=_log if args.verbose else None)
     out = Path(args.output) if args.output else Path(args.netlist).with_suffix("")
     title = args.title or Path(args.netlist).stem
     write_outputs(out, res.layout, netlist, res.check, title)
     st = res.layout.stats()
     print(f"{title}: board {st['board']}; {st['leg_bends']} leg bends, {st['solder_bridges']} solder "
           f"bridges, {st['bare_wires']} bare wires ({st['bare_wire_length']} holes), "
-          f"{st['jumpers']} jumpers  [{res.tried} candidate layouts tried]")
+          f"{st['jumpers']} jumpers  [{res.tried} routed layouts tried in {res.seconds:.1f} s]")
     for line in res.check.lines():
         print("  " + line)
     print(f"Output: {out / 'index.html'} (also top.svg, bottom.svg, build_guide.md, layout.json)")
@@ -112,7 +113,11 @@ def main(argv=None) -> int:
     p = sub.add_parser("layout", help="place, route, check and render")
     common(p)
     p.add_argument("-o", "--output", help="output directory (default: next to the netlist)")
-    p.add_argument("--seeds", type=int, default=8, help="number of placement attempts")
+    p.add_argument("--seeds", type=int, default=8, help="number of initial placements (default 8)")
+    p.add_argument("--effort", type=int, default=1,
+                   help="refinement effort: 1 = default, 2-3 = slower but often better")
+    p.add_argument("--time-limit", type=float, help="stop refining after this many seconds")
+    p.add_argument("--no-bus", action="store_true", help="don't try a GND/power rail along an edge")
     p.add_argument("--title")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_layout)

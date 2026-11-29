@@ -20,10 +20,12 @@ sys.path.insert(0, str(ROOT))
 from perfboard.infer import HeuristicInferrer, resolve_parts  # noqa: E402
 from perfboard.netlist import load_netlist  # noqa: E402
 from perfboard.planner import plan  # noqa: E402
+from perfboard.router import score  # noqa: E402
 
 COLS = [("board", "Board"), ("parts", "Parts"), ("legs", "Legs"), ("bridges", "Bridges"),
         ("wires", "Wires"), ("wire_len", "Wire len"), ("wire_turns", "Wire turns"),
         ("jumpers", "Jumpers"), ("time", "Time (s)"), ("check", "Check")]
+EXTRA = [("upright", "Upright"), ("short_span", "7.62 mm"), ("bus", "Bus")]
 
 
 def run(name: str, **kw) -> dict:
@@ -41,16 +43,21 @@ def run(name: str, **kw) -> dict:
             "parts": len(nl.components), "legs": st["leg_bends"], "bridges": st["solder_bridges"],
             "wires": st["bare_wires"], "wire_len": st["bare_wire_length"],
             "wire_turns": sum(c.corners() for c in wires), "jumpers": st["jumpers"],
-            "time": round(dt, 1), "check": "OK" if res.check.ok else "FAIL"}
+            "time": round(dt, 1), "check": "OK" if res.check.ok else "FAIL",
+            "score": round(score(lay), 1),
+            "upright": sum(1 for p in lay.parts.values() if p.spec.upright),
+            "short_span": sum(1 for p in lay.parts.values() if p.spec.package == "axial" and 1 < p.spec.span < 4),
+            "bus": "/".join(res.bus) if res.bus else "-"}
 
 
 def table(rows: list[dict], before: dict | None = None) -> str:
-    head = ["Example"] + [h for _, h in COLS]
+    cols = COLS + (EXTRA if before is None else [])
+    head = ["Example"] + [h for _, h in cols]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         cells = [r["name"]]
-        for k, _ in COLS:
-            v = r[k]
+        for k, _ in cols:
+            v = r.get(k, "")
             b = (before or {}).get(r["name"], {}).get(k)
             cells.append(f"{b} → {v}" if b is not None and b != v else f"{v}")
         out.append("| " + " | ".join(cells) + " |")

@@ -16,8 +16,6 @@ from perfboard.router import route
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 NETS = sorted(EXAMPLES.glob("*.net"))
-# Known failure of the first-version router (removed when the new router lands).
-KNOWN_BAD = {"opamp_preamp"}
 
 
 def _specs(nl):
@@ -26,10 +24,8 @@ def _specs(nl):
 
 @pytest.fixture(scope="module", params=NETS, ids=lambda p: p.stem)
 def planned(request):
-    if request.param.stem in KNOWN_BAD:
-        pytest.xfail("first-version router leaves a net unrouted")
     nl = load_netlist(request.param)
-    return nl, plan(nl, _specs(nl), seeds=3)
+    return nl, plan(nl, _specs(nl), seeds=3, steps=12)
 
 
 def test_example_layout_is_valid(planned):
