@@ -227,20 +227,20 @@
 <circle cx="346" cy="398" r="2.6" fill="#cfc8b8"/>
 <g transform="translate(138,294) rotate(270)"><rect x="7.8" y="-14.3" width="62.400000000000006" height="106.6" rx="2" fill="#2b2b2b" stroke="#5b5346" stroke-width="1.2"/><path d="M 34.0 -14.3 A 5 5 0 0 0 44.0 -14.3" fill="#777"/></g>
 <g transform="translate(216,346) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(294,320) rotate(180)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(86,112) rotate(90)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(294,320) rotate(180)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(86,112) rotate(90)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(60,242) rotate(90)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(112,294) rotate(270)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(112,294) rotate(270)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(242,190) rotate(180)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(268,216) rotate(90)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(294,294) rotate(0)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
-<g transform="translate(190,346) rotate(270)"><circle cx="13.0" cy="0.0" r="20.47244094488189" fill="#e8b04a" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(112,112) rotate(0)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
-<g transform="translate(216,164) rotate(270)"><circle cx="13.0" cy="0.0" r="20.47244094488189" fill="#e8b04a" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(138,346) rotate(270)"><circle cx="13.0" cy="0.0" r="20.47244094488189" fill="#e8b04a" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(112,86) rotate(270)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
+<g transform="translate(294,242) rotate(0)"><circle cx="13.0" cy="0.0" r="20.47244094488189" fill="#e8b04a" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(164,164) rotate(270)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
-<g transform="translate(216,372) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(164,60) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(190,86) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(242,372) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(268,60) rotate(90)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(242,112) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
 <circle cx="138" cy="294" r="3.6" fill="#3a3a3a"/>
 <circle cx="138" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="164" cy="294" r="3.6" fill="#3a3a3a"/>
@@ -252,47 +252,47 @@
 <circle cx="216" cy="346" r="3.6" fill="#3a3a3a"/>
 <circle cx="294" cy="346" r="3.6" fill="#3a3a3a"/>
 <circle cx="294" cy="320" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="320" r="3.6" fill="#3a3a3a"/>
+<circle cx="190" cy="320" r="3.6" fill="#3a3a3a"/>
 <circle cx="86" cy="112" r="3.6" fill="#3a3a3a"/>
-<circle cx="86" cy="190" r="3.6" fill="#3a3a3a"/>
+<circle cx="86" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="60" cy="242" r="3.6" fill="#3a3a3a"/>
 <circle cx="60" cy="320" r="3.6" fill="#3a3a3a"/>
 <circle cx="112" cy="294" r="3.6" fill="#3a3a3a"/>
-<circle cx="112" cy="190" r="3.6" fill="#3a3a3a"/>
+<circle cx="112" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="242" cy="190" r="3.6" fill="#3a3a3a"/>
 <circle cx="164" cy="190" r="3.6" fill="#3a3a3a"/>
 <circle cx="268" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="268" cy="294" r="3.6" fill="#3a3a3a"/>
 <circle cx="294" cy="294" r="3.6" fill="#3a3a3a"/>
 <circle cx="320" cy="294" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="346" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="320" r="3.6" fill="#3a3a3a"/>
-<circle cx="112" cy="112" r="3.6" fill="#3a3a3a"/>
-<circle cx="138" cy="112" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="164" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="138" r="3.6" fill="#3a3a3a"/>
+<circle cx="138" cy="346" r="3.6" fill="#3a3a3a"/>
+<circle cx="138" cy="320" r="3.6" fill="#3a3a3a"/>
+<circle cx="112" cy="86" r="3.6" fill="#3a3a3a"/>
+<circle cx="112" cy="60" r="3.6" fill="#3a3a3a"/>
+<circle cx="294" cy="242" r="3.6" fill="#3a3a3a"/>
+<circle cx="320" cy="242" r="3.6" fill="#3a3a3a"/>
 <circle cx="164" cy="164" r="3.6" fill="#3a3a3a"/>
 <circle cx="164" cy="138" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="372" r="3.6" fill="#3a3a3a"/>
 <circle cx="242" cy="372" r="3.6" fill="#3a3a3a"/>
-<circle cx="164" cy="60" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="60" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="86" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="86" r="3.6" fill="#3a3a3a"/>
+<circle cx="268" cy="372" r="3.6" fill="#3a3a3a"/>
+<circle cx="268" cy="60" r="3.6" fill="#3a3a3a"/>
+<circle cx="268" cy="86" r="3.6" fill="#3a3a3a"/>
+<circle cx="242" cy="112" r="3.6" fill="#3a3a3a"/>
+<circle cx="268" cy="112" r="3.6" fill="#3a3a3a"/>
 <text x="177.0" y="254.0" class="ref">U1</text><text x="177.0" y="264.5" class="val">LM358</text>
 <text x="255.0" y="345.0" class="ref">R1</text><text x="255.0" y="355.5" class="val">10k</text>
-<text x="255.0" y="319.0" class="ref">R2</text><text x="255.0" y="329.5" class="val">10k</text>
-<text x="86.0" y="150.0" class="ref">R3</text><text x="86.0" y="160.5" class="val">10k</text>
+<text x="242.0" y="319.0" class="ref">R2</text><text x="242.0" y="329.5" class="val">10k</text>
+<text x="86.0" y="163.0" class="ref">R3</text><text x="86.0" y="173.5" class="val">10k</text>
 <text x="60.0" y="280.0" class="ref">R4</text><text x="60.0" y="290.5" class="val">100k</text>
-<text x="112.0" y="241.0" class="ref">R5</text><text x="112.0" y="251.5" class="val">10k</text>
+<text x="112.0" y="254.0" class="ref">R5</text><text x="112.0" y="264.5" class="val">10k</text>
 <text x="203.0" y="189.0" class="ref">R6</text><text x="203.0" y="199.5" class="val">22k</text>
 <text x="268.0" y="254.0" class="ref">R7</text><text x="268.0" y="264.5" class="val">10k</text>
 <text x="307.0" y="293.0" class="ref">C1</text><text x="307.0" y="303.5" class="val">10uF</text>
-<text x="190.0" y="332.0" class="ref">C2</text><text x="190.0" y="342.5" class="val">100nF</text>
-<text x="125.0" y="111.0" class="ref">C3</text><text x="125.0" y="121.5" class="val">1uF</text>
-<text x="216.0" y="150.0" class="ref">C4</text><text x="216.0" y="160.5" class="val">10nF</text>
+<text x="138.0" y="332.0" class="ref">C2</text><text x="138.0" y="342.5" class="val">100nF</text>
+<text x="112.0" y="72.0" class="ref">C3</text><text x="112.0" y="82.5" class="val">1uF</text>
+<text x="307.0" y="241.0" class="ref">C4</text><text x="307.0" y="251.5" class="val">10nF</text>
 <text x="164.0" y="150.0" class="ref">C5</text><text x="164.0" y="160.5" class="val">10uF</text>
-<text x="229.0" y="371.0" class="ref">J1</text><text x="229.0" y="381.5" class="val">PWR</text>
-<text x="177.0" y="59.0" class="ref">J2</text><text x="177.0" y="69.5" class="val">IN</text>
-<text x="203.0" y="85.0" class="ref">J3</text><text x="203.0" y="95.5" class="val">OUT</text>
+<text x="255.0" y="371.0" class="ref">J1</text><text x="255.0" y="381.5" class="val">PWR</text>
+<text x="268.0" y="72.0" class="ref">J2</text><text x="268.0" y="82.5" class="val">IN</text>
+<text x="255.0" y="111.0" class="ref">J3</text><text x="255.0" y="121.5" class="val">OUT</text>
 </svg>

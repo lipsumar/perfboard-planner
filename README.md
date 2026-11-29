@@ -7,9 +7,13 @@ the way people actually build perfboards:
 * **bent component legs** run along the grid to the next pads (orange),
 * **solder bridges** join adjacent pads (grey),
 * **bare wire** runs along the grid on the back where needed (blue),
-* **insulated jumpers** on the top side as a last resort (red); only these may cross anything.
+* **insulated jumpers** on the top side as a last resort (red); only these may cross other
+  conductors, and never over a part body.
 
-Bare runs never cross and never touch another net. An **independent connectivity checker**
+Bare runs never cross and never touch another net. All nets are routed together (negotiated
+congestion, then a legal commit with rip-up), and the placement is refined *with the router in
+the loop*: parts are moved, rotated, swapped, put on a shorter lead span or stood upright, and a
+GND/supply rail along a board edge is tried, keeping whatever gives the cheapest build. An **independent connectivity checker**
 rebuilds the nets from the physical layout alone (union-find over pads) and compares them with the
 netlist: missing connections, shorts, and design-rule violations (leg reach, bridge length,
 lead holes, body collisions...).
@@ -46,8 +50,16 @@ python3 -m venv .venv                     # if ensurepip is missing: python3 -m 
 ```
 
 `layout` runs `infer` automatically if the parts file doesn't exist yet. Useful options:
-`--seeds N` (number of placement attempts, default 8; more is slower and sometimes better),
-`--inference heuristic|claude|auto`, `--parts FILE`, `-v`.
+
+* `--effort N`: refinement work (default 4: about 10–26 s on the examples). Higher values keep
+  refining the same layout (for example `--effort 8` adds a few seconds) and never score worse
+  than `--effort 1` (the quick setting, about 20% faster).
+* `--time-limit SECONDS`: stop refining after that long and keep the best layout so far.
+* `--seeds N`: number of initial placements (default 8).
+* `--no-bus`: don't try a GND/supply rail along an edge.
+* `--inference heuristic|claude|auto`, `--parts FILE`, `-v` (prints the search progress).
+
+Results are deterministic: the same inputs and options give the same layout.
 
 ### Part inference: Claude or offline
 
@@ -70,6 +82,10 @@ python3 -m venv .venv                     # if ensurepip is missing: python3 -m 
 
 * `package`: `axial`, `radial`, `to92`, `to220`, `dip`, `sip`, `custom` (with `custom_pins`).
 * `span`: lead spacing (or SIP pitch) in grid steps. `row_spacing`: for DIP.
+* `span_options` (axial parts only): the spans the planner may choose from, for example
+  `[4, 3, 1]` for a 1/4 W resistor: flat at 10.16 mm, flat at 7.62 mm, or **standing upright**
+  (`1`). The heuristic sets this for resistors and diodes. Use `[]` (or a single value) to force
+  `span`, for example for a power resistor that must lie flat.
 * `reach`: how many grid steps a lead can be bent along the back (`reach_per_pin` to override a
   single pin).
 * `pin_map`: maps netlist pin names to pad numbers, for odd pinouts.
@@ -126,12 +142,12 @@ Excerpt of the generated parts file, [`examples/astable_555.parts.json`](example
  "reach": 3, "polarized": true, "pin_labels": {"1": "+", "2": "-"}, "source": "heuristic", ...}
 ```
 
-**3. Lay out, route and check** (about 9 s):
+**3. Lay out, route and check** (about 13 s):
 
 ```console
 $ .venv/bin/python -m perfboard layout examples/astable_555.net -o out/555
 Planning 9 parts, 7 nets...
-astable_555: board 9 x 12 holes (22.9 x 30.5 mm); 12 leg bends, 3 solder bridges, 4 bare wires (26 holes), 1 jumpers  [96 candidate layouts tried]
+astable_555: board 13 x 11 holes (33.0 x 27.9 mm); 13 leg bends, 9 solder bridges, 2 bare wires (7 holes), 1 jumpers  [212 routed layouts tried in 13.3 s]
   OK: physical connectivity matches the netlist; no shorts; all design rules pass.
 Output: out/555/index.html (also top.svg, bottom.svg, build_guide.md, layout.json)
 ```
@@ -149,32 +165,62 @@ through the board.
 |---|---|
 | <img src="docs/img/astable_555_top.png" width="360" alt="555 top view"> | <img src="docs/img/astable_555_bottom.png" width="360" alt="555 bottom view, mirrored"> |
 
-**5. Build guide.** It has 25 steps, each with a snapshot that highlights what to do in that step.
+**5. Build guide.** It has 27 steps, each with a snapshot that highlights what to do in that step.
 Three of them:
 
-| Step 8: mount U1 | Step 13: bend the legs of R1 | Step 21: bare wire, net GND |
+| Step 8: mount U1 | Step 13: bend the legs of R1 | Step 25: bare wire, net GND |
 |---|---|---|
-| <img src="docs/img/astable_555_step1.png" width="260" alt="step 8"> | <img src="docs/img/astable_555_step2.png" width="260" alt="step 13"> | <img src="docs/img/astable_555_step3.png" width="260" alt="step 21"> |
-| Insert U1 (NE555P, DIP-8, use a socket) from the top: pin 1 → F10 [GND]; pin 2 → F9 [THR]; … Solder all pins and trim them. | R1 pin 2 (net DIS) at B10: bend the leg flat along B10 → B9 → C9 (2 holes, one 90° corner). Solder it at B10, B9, C9 and cut it just after C9. | Lay tinned bare wire flat on the back along F10 → H10 → H5 → E5 (10 holes, 25.4 mm). Solder it to every pad it crosses. |
+| <img src="docs/img/astable_555_step1.png" width="260" alt="step 8"> | <img src="docs/img/astable_555_step2.png" width="260" alt="step 13"> | <img src="docs/img/astable_555_step3.png" width="260" alt="step 25"> |
+| Insert U1 (NE555P, DIP-8, use a socket) from the top: pin 1 → F7 [GND]; pin 2 → F6 [THR]; … Solder all pins and trim them. | R1 pin 1 (net VCC) at G10: bend the leg flat along G10 → E10 → E8 (4 holes, one 90° corner). Solder it at G10, F10, E10, E9, E8 and cut it just after E8. | Lay tinned bare wire flat on the back along I4 → I8 (4 holes, 10.2 mm). Solder it to every pad it crosses. |
 
 The full guide is [`examples/out/astable_555/build_guide.md`](examples/out/astable_555/build_guide.md)
 (Markdown), or `index.html` (all steps with snapshots, see [Viewing the output](#viewing-the-output)).
 To regenerate these images: `.venv/bin/python scripts/make_readme_images.py`, which writes SVGs
 to `docs/img/`. The PNGs were rasterised from them with resvg and the DejaVu Sans font.
 
-The results for all four examples are in the table below.
+The results for all seven examples are in the table below.
 
 ## Examples
 
 The `examples/*.net` files are KiCad-style netlists, generated by `scripts/make_examples.py` (no
 KiCad on this machine). The pre-rendered results are in `examples/out/<name>/`:
 
-| Example | Parts | Board (holes) | Leg bends | Bridges | Bare wires (holes) | Jumpers | Check |
-|---|---|---|---|---|---|---|---|
-| `led_resistor` | 3 | 7 × 5 | 3 | 0 | 0 | 0 | OK |
-| `astable_555` (NE555 + LED) | 9 | 9 × 12 | 12 | 3 | 4 (26) | 1 | OK |
-| `ce_amplifier` (BC547 common emitter) | 11 | 11 × 10 | 14 | 2 | 2 (9) | 0 | OK |
-| `regulator_7805` (+ reverse diode, LED) | 10 | 10 × 10 | 16 | 6 | 1 (4) | 0 | OK |
+| Example | Parts | Board (holes) | Leg bends | Bridges | Bare wires (holes) | Jumpers | Upright / 7.62 mm parts | Bus | Time | Check |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `led_resistor` | 3 | 4 × 8 | 3 | 1 | 0 | 0 | 0 / 1 | – | 1.6 s | OK |
+| `astable_555` (NE555 + LED) | 9 | 13 × 11 | 13 | 9 | 2 (7) | 1 | 0 / 1 | – | 13 s | OK |
+| `ce_amplifier` (BC547 common emitter) | 11 | 9 × 13 | 15 | 10 | 0 | 0 | 1 / 3 | – | 12 s | OK |
+| `regulator_7805` (+ reverse diode, LED) | 10 | 12 × 9 | 15 | 3 | 0 | 0 | 0 / 2 | – | 11 s | OK |
+| `multivibrator` (2 × BC547, 2 LEDs) | 11 | 11 × 12 | 18 | 2 | 1 (9) | 0 | 0 / 2 | – | 13 s | OK |
+| `opamp_preamp` (LM358, 7 R, 5 C) | 16 | 13 × 15 | 21 | 17 | 3 (22) | 0 | 0 / 5 | GND, bottom edge | 26 s | OK |
+| `lm317_psu` (bridge rectifier, LM317, LED) | 17 | 15 × 12 | 26 | 9 | 1 (4) | 0 | 1 / 3 | VOUT, right edge | 24 s | OK |
+
+| `opamp_preamp`, bottom (GND rail along the bottom edge) | `lm317_psu`, top (R2 stands upright) |
+|---|---|
+| <img src="docs/img/opamp_preamp_bottom.png" width="360" alt="op-amp bottom view"> | <img src="docs/img/lm317_psu_top.png" width="360" alt="LM317 PSU top view"> |
+
+### Benchmark: before and after the routing rework
+
+`scripts/bench.py` lays out every example and prints the table (add `--save FILE` and
+`--compare FILE` for before → after). The connectivity checker is the judge. "Before" is the
+first-version router, which routed net by net greedily and allowed jumpers over part bodies:
+
+| Example | Board | Legs | Bridges | Bare wires | Wire holes | Wire turns | Jumpers | Time (s) | Check |
+|---|---|---|---|---|---|---|---|---|---|
+| astable_555 | 9x12 → 13x11 | 12 → 13 | 3 → 9 | 4 → 2 | 26 → 7 | 7 → 1 | 1 | 9.3 → 13.2 | OK |
+| ce_amplifier | 11x10 → 9x13 | 14 → 15 | 2 → 10 | 2 → 0 | 9 → 0 | 2 → 0 | 0 | 8.3 → 11.6 | OK |
+| led_resistor | 7x5 → 4x8 | 3 | 0 → 1 | 0 | 0 | 0 | 0 | 0.9 → 1.6 | OK |
+| lm317_psu | 16x14 → 15x12 | 27 → 26 | 7 → 9 | 4 → 1 | 19 → 4 | 5 → 0 | 0 | 21.4 → 24.5 | OK |
+| multivibrator | 10x9 → 11x12 | 18 | 2 | 1 | 11 → 9 | 2 | 0 | 9.6 → 12.9 | OK |
+| opamp_preamp | 13x14 → 13x15 | 22 → 21 | 7 → 17 | 6 → 3 | 58 → 22 | 9 → 4 | 4 → 0 | 20.8 → 25.9 | **FAIL → OK** |
+| regulator_7805 | 10x10 → 12x9 | 16 → 15 | 6 → 3 | 1 → 0 | 4 → 0 | 1 → 0 | 0 | 7.2 → 10.6 | OK |
+
+In total, bare wire went from 18 runs / 127 holes to 7 runs / 42 holes, wire turns from 26 to 7,
+and jumpers from 5 to 1. Solder bridges went up (27 → 51): they're the cheap way to join
+neighbouring pads. The op-amp board used to fail the check (a net was left unrouted). What got
+worse: boards are about 7% larger in total (smaller on 2 examples, larger on 5), because the cost
+puts a clean back side ahead of area, and runs take up to 4 s longer. The 555 still needs one jumper.
+The raw numbers are in [`bench/`](bench/).
 
 To regenerate them all: `scripts/render_examples.sh`.
 
@@ -197,7 +243,8 @@ and open it in any browser. It's a single self-contained file. On a remote box, 
 
 The tests cover the netlist parser (including a real KiCad 8 export shape and KiCad 5 unquoted
 atoms), heuristic inference, the parts file merge rules, the Claude inferrer with a mocked client,
-the checker (shorts, splits, every design rule), router unit cases, and end-to-end runs where
+the checker (shorts, splits, every design rule, jumpers over bodies), router and planner unit
+cases (cost model, jumpers, bus rail, upright parts, span options), and end-to-end runs where
 **every example layout must pass the checker**.
 
 ## Layout of the code
@@ -206,10 +253,11 @@ the checker (shorts, splits, every design rule), router unit cases, and end-to-e
 perfboard/netlist.py     KiCad .net S-expression parser (+ writer used for examples)
 perfboard/parts.py       PartSpec, footprint geometry, collision shapes, hole names
 perfboard/infer/         heuristic.py, claude.py, parts-file merge (__init__.py)
-perfboard/placement.py   simulated-annealing placement
-perfboard/router.py      leg/bridge/wire/jumper router
+perfboard/placement.py   simulated-annealing placement (initial placements)
+perfboard/router.py      leg/bridge/wire/jumper router, negotiated congestion, bus rail
 perfboard/checker.py     independent connectivity + design-rule checker
-perfboard/planner.py     tries placements x net orders, keeps the best
+perfboard/planner.py     initial placements, routed local search (moves, spans, upright), bus
+scripts/bench.py         benchmark table over all examples
 perfboard/guide.py       build steps;  perfboard/render.py  SVG + HTML
 perfboard/cli.py         `python -m perfboard ...`
 ```

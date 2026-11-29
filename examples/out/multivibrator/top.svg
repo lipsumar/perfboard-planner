@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276 354" width="276" height="354" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 354" width="328" height="354" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
 <style>.ref{font-size:11px;font-weight:700;text-anchor:middle;fill:#1d1d1d;paint-order:stroke;stroke:#fff;stroke-width:3px}.val{font-size:8.5px;text-anchor:middle;fill:#333;paint-order:stroke;stroke:#fff;stroke-width:3px}.pin{font-size:9px;font-weight:700;fill:#b00020;paint-order:stroke;stroke:#fff;stroke-width:2.5px}.lbl{font-size:10px;fill:#6b6252;text-anchor:middle}</style>
 <title>multivibrator – top</title>
-<rect x="18.4" y="18.4" width="239.2" height="317.2" rx="6" fill="#e9dfc6" stroke="#b7a983"/>
+<rect x="18.4" y="18.4" width="291.2" height="317.2" rx="6" fill="#e9dfc6" stroke="#b7a983"/>
 <text x="34" y="14.5" class="lbl">A</text>
 <text x="60" y="14.5" class="lbl">B</text>
 <text x="86" y="14.5" class="lbl">C</text>
@@ -11,6 +11,8 @@
 <text x="190" y="14.5" class="lbl">G</text>
 <text x="216" y="14.5" class="lbl">H</text>
 <text x="242" y="14.5" class="lbl">I</text>
+<text x="268" y="14.5" class="lbl">J</text>
+<text x="294" y="14.5" class="lbl">K</text>
 <text x="9.3" y="37.5" class="lbl">1</text>
 <text x="9.3" y="63.5" class="lbl">2</text>
 <text x="9.3" y="89.5" class="lbl">3</text>
@@ -131,50 +133,74 @@
 <circle cx="242" cy="268" r="2.6" fill="#cfc8b8"/>
 <circle cx="242" cy="294" r="2.6" fill="#cfc8b8"/>
 <circle cx="242" cy="320" r="2.6" fill="#cfc8b8"/>
-<g transform="translate(190,138) rotate(180)"><path d="M 1.3000000000000007 9.1 L 50.7 9.1 A 24.7 28.6 0 0 0 1.3000000000000007 9.1 Z" fill="#2b2b2b" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
+<circle cx="268" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="164" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="190" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="216" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="242" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="268" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="294" r="2.6" fill="#cfc8b8"/>
+<circle cx="268" cy="320" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="164" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="190" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="216" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="242" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="268" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="294" r="2.6" fill="#cfc8b8"/>
+<circle cx="294" cy="320" r="2.6" fill="#cfc8b8"/>
+<g transform="translate(164,138) rotate(180)"><path d="M 1.3000000000000007 9.1 L 50.7 9.1 A 24.7 28.6 0 0 0 1.3000000000000007 9.1 Z" fill="#2b2b2b" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(216,216) rotate(270)"><path d="M 1.3000000000000007 9.1 L 50.7 9.1 A 24.7 28.6 0 0 0 1.3000000000000007 9.1 Z" fill="#2b2b2b" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(112,112) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(60,216) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(164,242) rotate(0)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
 <g transform="translate(112,190) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(112,294) rotate(0)"><line x1="0" y1="0" x2="78" y2="0" stroke="#888" stroke-width="2"/><rect x="7.800000000000001" y="-11.700000000000001" width="62.400000000000006" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
-<g transform="translate(190,86) rotate(0)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
-<g transform="translate(216,242) rotate(180)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
+<g transform="translate(86,294) rotate(0)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(216,86) rotate(0)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
+<g transform="translate(242,268) rotate(90)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#3d5a80" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><path d="M 27.0748031496063 -21.24015748031496 A 25.590551181102363 25.590551181102363 0 0 1 27.0748031496063 21.24015748031496" fill="none" stroke="#ddd" stroke-width="4"/></g>
 <g transform="translate(86,112) rotate(90)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#ffb3b3" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><line x1="-8.751968503937007" y1="-12.795275590551181" x2="-8.751968503937007" y2="12.795275590551181" stroke="#5b5346" stroke-width="2"/></g>
-<g transform="translate(86,268) rotate(270)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#ffb3b3" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><line x1="-8.751968503937007" y1="-12.795275590551181" x2="-8.751968503937007" y2="12.795275590551181" stroke="#5b5346" stroke-width="2"/></g>
+<g transform="translate(86,216) rotate(180)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#ffb3b3" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><line x1="-8.751968503937007" y1="-12.795275590551181" x2="-8.751968503937007" y2="12.795275590551181" stroke="#5b5346" stroke-width="2"/></g>
 <g transform="translate(60,164) rotate(0)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
-<circle cx="190" cy="138" r="3.6" fill="#3a3a3a"/>
 <circle cx="164" cy="138" r="3.6" fill="#3a3a3a"/>
 <circle cx="138" cy="138" r="3.6" fill="#3a3a3a"/>
+<circle cx="112" cy="138" r="3.6" fill="#3a3a3a"/>
 <circle cx="216" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="216" cy="190" r="3.6" fill="#3a3a3a"/>
 <circle cx="216" cy="164" r="3.6" fill="#3a3a3a"/>
 <circle cx="112" cy="112" r="3.6" fill="#3a3a3a"/>
 <circle cx="190" cy="112" r="3.6" fill="#3a3a3a"/>
-<circle cx="60" cy="216" r="3.6" fill="#3a3a3a"/>
-<circle cx="138" cy="216" r="3.6" fill="#3a3a3a"/>
+<circle cx="164" cy="242" r="3.6" fill="#3a3a3a"/>
+<circle cx="268" cy="242" r="3.6" fill="#3a3a3a"/>
 <circle cx="112" cy="190" r="3.6" fill="#3a3a3a"/>
 <circle cx="190" cy="190" r="3.6" fill="#3a3a3a"/>
-<circle cx="112" cy="294" r="3.6" fill="#3a3a3a"/>
+<circle cx="86" cy="294" r="3.6" fill="#3a3a3a"/>
 <circle cx="190" cy="294" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="86" r="3.6" fill="#3a3a3a"/>
 <circle cx="216" cy="86" r="3.6" fill="#3a3a3a"/>
-<circle cx="216" cy="242" r="3.6" fill="#3a3a3a"/>
-<circle cx="190" cy="242" r="3.6" fill="#3a3a3a"/>
+<circle cx="242" cy="86" r="3.6" fill="#3a3a3a"/>
+<circle cx="242" cy="268" r="3.6" fill="#3a3a3a"/>
+<circle cx="242" cy="294" r="3.6" fill="#3a3a3a"/>
 <circle cx="86" cy="112" r="3.6" fill="#3a3a3a"/>
 <circle cx="86" cy="138" r="3.6" fill="#3a3a3a"/>
-<circle cx="86" cy="268" r="3.6" fill="#3a3a3a"/>
-<circle cx="86" cy="242" r="3.6" fill="#3a3a3a"/>
+<circle cx="86" cy="216" r="3.6" fill="#3a3a3a"/>
+<circle cx="60" cy="216" r="3.6" fill="#3a3a3a"/>
 <circle cx="60" cy="164" r="3.6" fill="#3a3a3a"/>
 <circle cx="86" cy="164" r="3.6" fill="#3a3a3a"/>
-<text x="164.0" y="137.0" class="ref">Q1</text><text x="164.0" y="147.5" class="val">BC547</text>
+<text x="138.0" y="137.0" class="ref">Q1</text><text x="138.0" y="147.5" class="val">BC547</text>
 <text x="216.0" y="189.0" class="ref">Q2</text><text x="216.0" y="199.5" class="val">BC547</text>
 <text x="151.0" y="111.0" class="ref">R1</text><text x="151.0" y="121.5" class="val">470</text>
-<text x="99.0" y="215.0" class="ref">R2</text><text x="99.0" y="225.5" class="val">47k</text>
+<text x="216.0" y="241.0" class="ref">R2</text><text x="216.0" y="251.5" class="val">47k</text>
 <text x="151.0" y="189.0" class="ref">R3</text><text x="151.0" y="199.5" class="val">47k</text>
-<text x="151.0" y="293.0" class="ref">R4</text><text x="151.0" y="303.5" class="val">470</text>
-<text x="203.0" y="85.0" class="ref">C1</text><text x="203.0" y="95.5" class="val">10uF</text>
-<text x="203.0" y="241.0" class="ref">C2</text><text x="203.0" y="251.5" class="val">10uF</text>
+<text x="138.0" y="293.0" class="ref">R4</text><text x="138.0" y="303.5" class="val">470</text>
+<text x="229.0" y="85.0" class="ref">C1</text><text x="229.0" y="95.5" class="val">10uF</text>
+<text x="242.0" y="280.0" class="ref">C2</text><text x="242.0" y="290.5" class="val">10uF</text>
 <text x="86.0" y="124.0" class="ref">D1</text><text x="86.0" y="134.5" class="val">LED red</text>
-<text x="86.0" y="254.0" class="ref">D2</text><text x="86.0" y="264.5" class="val">LED green</text>
+<text x="73.0" y="215.0" class="ref">D2</text><text x="73.0" y="225.5" class="val">LED green</text>
 <text x="73.0" y="163.0" class="ref">J1</text><text x="73.0" y="173.5" class="val">PWR</text>
 </svg>

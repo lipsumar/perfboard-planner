@@ -18,6 +18,7 @@ from perfboard.render import render_svg  # noqa: E402
 
 NAME = "astable_555"
 STEP_PREFIXES = ["Mount U1", "Bend legs of R1", "Bare wire – net GND"]
+EXTRA = ["opamp_preamp", "lm317_psu"]   # bottom views shown in the results section
 
 
 def main() -> None:
@@ -38,6 +39,11 @@ def main() -> None:
                 print(f"step {n}: {st.title}")
                 for line in st.lines:
                     print("   -", line)
+    for name in EXTRA:
+        nl = load_netlist(ROOT / "examples" / f"{name}.net")
+        lay = layout_from_dict(json.loads((ROOT / "examples" / "out" / name / "layout.json").read_text()))
+        (out / f"{name}_bottom.svg").write_text(render_svg(lay, nl, "bottom"))
+        (out / f"{name}_top.svg").write_text(render_svg(lay, nl, "top"))
 
 
 if __name__ == "__main__":

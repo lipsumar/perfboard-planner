@@ -1,4 +1,4 @@
-# Perfboard layout planner: design note (first version)
+# Perfboard layout planner: design note
 
 ## 1. Stack
 
@@ -34,7 +34,8 @@ without a key and without network access. Dependencies live in a project-local `
 
 | Kind | Package | Lead spacing (grid) | Leg reach (grid) | Rationale |
 |---|---|---|---|---|
-| Resistor 1/4 W, diode 1N4148/1N400x, inductor | `axial` | 4 (10.16 mm), lying flat | 4 | ~25 mm leads; ≥10 mm left after going through the hole |
+| Resistor 1/4 W, diode 1N4148/1N400x | `axial` | 4 (10.16 mm) flat; `span_options` [4, 3, 1]: 7.62 mm flat or upright | 4 | ~25 mm leads; ≥10 mm left after going through the hole |
+| Inductor | `axial` | 4 | 4 | |
 | LED 3/5 mm | `radial` | 1 | 3 | ~25 mm leads, mounted a few mm above the board |
 | Ceramic/film capacitor < 1 µF | `radial` | 1 (2.54 mm) | 3 | |
 | Electrolytic capacitor | `radial` | 1 (≤ ~220 µF), 2 above | 3 | |
@@ -58,7 +59,7 @@ All of them follow grid lines (orthogonal steps between neighbouring holes):
 | **Leg bend** | starts at its own pin's hole, at most `r` steps long, at most one corner. One bend per pin. |
 | **Solder bridge** | joins exactly two **adjacent** (orthogonal, distance 1) pads. A short chain of bridges (≤ 2 steps) is allowed and is listed as separate bridges. |
 | **Bare wire** | tinned copper wire laid along the grid on the back, soldered to every pad it passes over. Used when a run is ≥ 3 steps and can't be covered by legs. |
-| **Insulated jumper** | goes on the top side, through two holes that hold no lead and sit outside every body. Jumpers may cross anything. Each end joins whatever is on its pad on the back. |
+| **Insulated jumper** | goes on the top side, straight along a row or column, through two holes that hold no lead and sit outside every body. It may cross other conductors and leads but **never passes over a part body** (sampled at quarter pitch; the checker enforces it). Each end joins whatever is on its pad on the back. |
 
 **No-short / no-crossing rule** (this is what the checker enforces): every pad belongs to at
 most one net. Any bare conductor (leg, bridge, bare wire) that passes over a pad
@@ -95,49 +96,66 @@ KiCad .net  ->  Netlist  ->  PartSpec per component  ->  Footprint geometry
   changed *and* it isn't `"confirmed": true`. `perfboard infer` prints a review table. You
   edit the JSON (package, span, reach...), set `confirmed`, and run again.
 
-### Placement
+### Placement and routing, optimised together
 
-Simulated annealing over `(x, y, rotation)` per part. The cost function adds up:
+**Cost model.** One set of weights drives both the router's search and the score of a whole
+layout (`perfboard/router.py`), and it follows how people build perfboards:
 
-* the rectilinear minimum-spanning-tree length of every net (keeps connected parts close;
-  it was clearly better than half-perimeter length on the multi-pin power nets);
-* 40 per colliding pair of parts (body overlap, a lead through a body, a shared hole), with a
-  final legalisation pass;
-* `w × board area`, where `w` changes from seed to seed (0.02–0.15), so the search sees both
-  compact and roomier boards.
+| Element | Cost |
+|---|---|
+| Bent leg | 0.3 per leg + 0.15 per hole (the material is free) |
+| Solder bridge | 1.5 each (runs of 1–2 steps) |
+| Bare wire | 8 per run + 1 per hole + 2.5 per 90° turn |
+| Jumper | 40 + 0.7 per hole, +2 per lead it passes over, +20 if stacked on another jumper |
+| Unrouted connection | 1000 |
+| Upright part | 2 (mechanically a bit less robust) |
+| Board area | 0.2 per hole (secondary goal) |
 
-8 seeds by default. Each placement is routed with 2 margins × 6 net orders, and the best
-routed result wins.
+**Initial placements.** Simulated annealing over `(x, y, rotation)` per part. The cost adds up
+the rectilinear minimum-spanning-tree length of every net, 40 per colliding pair of parts (with a
+final legalisation pass), `w × board area` (w varies per seed between 0.02 and 0.15), and a pad
+adjacency term: +1.2 for each pair of side-by-side pads of different nets (they steal each
+other's free holes; without it, the op-amp placements left DIP pins walled in) and −0.8 for
+same-net neighbours (one solder bridge joins them). There are 8 seeds; odd seeds start axial
+parts on their second span option (7.62 mm). Each placement is routed on margins of 1 and 2 holes.
 
-### Routing
+**Routing one connection.** A net is grown as a Steiner tree (Prim style): the nearest
+unconnected pin is joined to the tree by a Dijkstra search. The state is (hole, direction, leg
+steps used, leg corners, middle-run code), so the search knows when it is still bending the
+starting pin's leg (≤ reach, ≤ 1 corner), when it's laying 1 or 2 bridges, and when the run has
+become a wire (from the 3rd step; its turns then cost extra). The target side counts too: every
+hole that a connected pin's free leg can reach is a possible end, at the leg's cost. A jumper is
+an extra move: a straight hop of 2–12 holes from a lead-free, body-free hole that never passes
+over a body. Hops are expanded lazily (only if the search gets as far as their cost). Holes next
+to another net's unrouted pin cost a little extra, and a lot if it is that pin's last free
+neighbour.
 
-For each net, a Prim-style Steiner tree is grown one connection at a time:
+**All nets together (negotiated congestion).** In a first phase every net is routed while
+sharing free holes is allowed but priced (PathFinder): each round, holes used by several nets get
+a growing history cost, and the present-sharing price rises by 1.6×. Up to 6 rounds are run for
+quick evaluations and 16 for the final layout. Then the nets are committed under the hard rule
+(one net per hole): nets whose negotiated route is conflict-free go first and keep their route
+if it is still legal. The others are re-routed, guided by the history costs. Up to 2 (quick) or
+4 (final) commit passes move nets that failed or needed a jumper to the front, and the best pass
+is kept.
 
-1. Start from one pin's hole. Repeatedly take the closest unconnected pin and run Dijkstra
-   from its hole to *any* hole already in the net's tree. A hole is allowed when it has no
-   net yet or the same net. The search state includes how much of the starting pin's leg
-   is used, so steps a leg can cover cost less. Costs are added for corners and for taking
-   holes next to other nets' unrouted pins, and that cost is very high when the hole is the
-   pin's **last free neighbour** (its last "liberty"). That's what keeps DIP pins, which have
-   0 reach, from getting walled in.
-2. Turn the path into physical elements:
-   * the first steps become the **leg bend** of the starting pin (if its leg is unused,
-     ≤ reach, ≤ 1 corner);
-   * the last steps become the leg bend of the target pin, if the target is a pin with a
-     free leg;
-   * the rest: 1–2 steps -> **solder bridges**, ≥ 3 steps -> **bare wire**.
-3. If no path exists, add an **insulated jumper**: find the holes reachable from the pin
-   and the holes reachable from the tree, pick a pair of lead-free, body-free holes (X, Y)
-   that minimises (route to X) + (route to Y) + jumper length (+ penalties for diagonal
-   jumpers, for passing over bodies or other leads on top, and for running along an existing
-   jumper), route both halves as above, and join X–Y with the jumper.
-4. Every hole used is claimed for that net, so later nets can't use it.
+**Refinement with routing in the loop** (`perfboard/planner.py`). The two best starting layouts
+are improved by hill climbing. Each move shifts a part by 1–2 holes, rotates it, swaps two parts,
+or changes an axial part's lead span (one of its `span_options`, 1 = standing upright). The
+layout is then re-routed and the move is kept if the score is no worse. 60% of the moves pick a
+part on a net that currently needs a wire or a jumper. An A/B run with annealed acceptance
+(temperature 6 → 0.3) scored worse or equal on every example, so plain hill climbing is used.
 
-Nets are routed in a few different orders (short nets first, fewest pins first, long first,
-3 shuffles). After each pass, nets that failed or needed a jumper are ripped up and moved to
-the front of the order, for up to 4 passes. The best (placement, order) combination is kept,
-with score
-`1000·unrouted + 40·jumpers + 6·wires + wire length + 2·bridges + 0.5·jumper length + 0.3·area`.
+**Ground/power bus.** For nets named like GND/VCC/+V… with ≥ 4 pins, a rail along each of the 4
+board edges is tried. The rail's holes start as part of that net's tree, so pins hook onto it with
+legs or bridges. Afterwards it is trimmed to the stretch actually used, and it never runs over
+another net's pad (it is clipped to the longest free stretch). The best rail variant gets its own
+short refinement, and the layout without a rail gets the same extra work, so the comparison is
+fair. The rail is kept only if it scores better. It is used on 2 of the 7 examples.
+
+**Effort.** `effort` (default 4) = 1 + extra refinement rounds that continue from the effort-1
+result, so more effort never scores worse. The largest example (17 parts) takes about 26 s at the
+default. Results are deterministic (any float sum over a set is done in sorted order).
 
 ### Validation (connectivity checker)
 
@@ -176,23 +194,22 @@ Tests run every example's layout through the checker.
    TO-220 1, DIP/headers 0). Are your parts' leads longer or shorter? Do you use IC sockets?
 3. **Longest solder bridge chain.** Default: up to 2 adjacent bridges in a row (3 pads), and
    bare wire for anything longer. Some builders bridge longer rows of pads.
-4. **Resistor mounting.** Default: lying flat at 4 holes (10.16 mm). Standing upright (1 hole)
-   is denser but harder to route around. Should both be offered?
+4. **Resistor mounting.** Answered by an option: `span_options` ([4, 3, 1] by default for
+   resistors and diodes) lets the planner choose flat at 10.16 mm, flat at 7.62 mm, or upright,
+   with a small penalty for upright. Set `[]` to force `span`.
 5. **Pin-numbering convention.** Default: KiCad symbol pin numbers match the standard
    footprint pad order (for example BC547: 1=C, 2=B, 3=E; DIP counter-clockwise from pin 1).
    Parts with odd pinouts need a `pins` override in `parts.json`.
 
-## 6. Known limitations (first version)
+## 6. Known limitations
 
-* The router is greedy, net by net (with a simple rip-up). It isn't optimal: a human usually
-  finds a tighter board with fewer wires. On the samples, the 555 still needs 1 jumper and
-  26 holes of bare wire.
-* Bare wire and leg paths can take any number of corners (wires) or 1 corner (legs), but the
-  router doesn't try to make wires straight or tidy beyond a small corner cost.
-* Resistors are always flat at a fixed 4-pitch span. The router can't choose a shorter span or
-  stand them up (see question 4).
-* Unused pins of a DIP are blocked (never touched). Nothing is routed *between* the pins of a
-  single part on purpose; it only happens when the grid allows it.
-* No power/ground preference (for example a GND bus along an edge).
+* The search is heuristic (negotiated routing + hill climbing), not optimal. On the samples, the
+  555 still needs 1 jumper at the default effort, and boards are often a little larger than a
+  human would make them, because a clean back side is weighted above area.
+* Only straight jumpers are generated (no diagonal ones).
+* A wire's turns made during its first two steps are counted only approximately in the search
+  (the layout score counts them exactly).
+* Unused pins of a DIP are blocked (never touched).
+* The bus is only tried along the existing board edges. Adding a dedicated extra row is not tried.
 * The Claude backend is implemented and tested against a mocked client only. There was no API
   key on the development machine.

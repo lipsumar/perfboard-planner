@@ -14,3 +14,10 @@
 - Branch: work on `master` (Emmanuel allowed direct pushes to master for this repo; never force-push).
 - README images: `scripts/make_readme_images.py` writes SVGs to `docs/img/`; PNGs are rasterised
   outside the project (resvg + DejaVu Sans), since the box has no fonts or browser.
+- Routing/placement (see docs/design.md §3): one cost model in `router.py` (legs ≈ free, bridges
+  cheap, wire = base + length + turns, jumper = last resort) scores both search and layouts.
+  Jumpers are straight and never over a body (hard rule, checked). Negotiated congestion then
+  legal commit; planner = SA starts + routed hill climbing (annealing lost an A/B) + bus rail
+  tried fairly. Default `effort` 4 (~26 s on the largest example); keep it under ~30 s.
+- Benchmark: `scripts/bench.py` (`bench/before.json` = first-version router, `bench/after.json`).
+  Results must stay deterministic: never sum floats in set-iteration order.
