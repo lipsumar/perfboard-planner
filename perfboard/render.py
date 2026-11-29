@@ -221,6 +221,18 @@ LEGEND = (
 )
 
 
+def step_snapshot(layout: Layout, netlist: Netlist, steps, index: int, scale: float = 0.62) -> str:
+    """SVG snapshot for steps[index]: everything built so far, this step highlighted
+    ("" for the steps without a picture: preparing the board and the final tests)."""
+    st = steps[index]
+    if st.phase in ("prepare", "test"):
+        return ""
+    visible: set = set()
+    for prev in steps[:index + 1]:
+        visible |= prev.show
+    return render_svg(layout, netlist, st.side, visible=visible, highlight=st.show, scale=scale)
+
+
 def render_html(layout: Layout, netlist: Netlist, check: CheckResult, title: str,
                 parts_status: dict[str, str] | None = None) -> str:
     stats = layout.stats()
@@ -228,14 +240,9 @@ def render_html(layout: Layout, netlist: Netlist, check: CheckResult, title: str
     top = render_svg(layout, netlist, "top")
     bottom = render_svg(layout, netlist, "bottom")
 
-    # cumulative visibility for step snapshots
-    visible: set = set()
     step_html = []
     for n, st in enumerate(steps, start=1):
-        visible |= st.show
-        snap = ""
-        if st.phase not in ("prepare", "test"):
-            snap = render_svg(layout, netlist, st.side, visible=set(visible), highlight=st.show, scale=0.62)
+        snap = step_snapshot(layout, netlist, steps, n - 1)
         lines = "".join(f"<li>{_esc(t)}</li>" for t in st.lines)
         side = "top view" if st.side == "top" else "bottom view (mirrored)"
         step_html.append(

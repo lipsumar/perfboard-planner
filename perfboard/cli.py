@@ -88,6 +88,15 @@ def cmd_layout(args) -> int:
     if args.max_size_mm:
         _log(f"Size limit {args.max_size_mm_text} mm = {max_size[0]}x{max_size[1]} holes "
              f"at the {PITCH_MM} mm pitch")
+    report = {"title": args.title or Path(args.netlist).stem, "max_size": max_size}
+    code = _layout(args, max_size, report)
+    if args.report:
+        report["exit_code"] = code
+        Path(args.report).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    return code
+
+
+def _layout(args, max_size, report: dict) -> int:
     netlist, specs, status, parts_path = _resolve(args)
     inferred = [r for r, st in status.items() if st != "file"]
     if inferred:
@@ -96,7 +105,11 @@ def cmd_layout(args) -> int:
     res = plan(netlist, specs, seeds=args.seeds, effort=args.effort, bus=not args.no_bus,
                time_limit=args.time_limit, log=_log if args.verbose else None,
                max_size=max_size, rotate=not args.no_rotate)
-    title = args.title or Path(args.netlist).stem
+    title = report["title"]
+    st = res.layout.stats()
+    report.update(fits=res.fits, rotated=res.rotated, reason=res.reason, smallest=res.smallest,
+                  seconds=round(res.seconds, 2), tried=res.tried, bus=res.bus, stats=st,
+                  check={"ok": res.check.ok, "lines": res.check.lines()}, written=False)
     if max_size and not res.fits:
         a, b = max_size
         _log(f"{title}: cannot be laid out within {a}x{b} holes"
@@ -111,7 +124,7 @@ def cmd_layout(args) -> int:
         _log("  --allow-oversize: writing the best layout found, which exceeds the limit.")
     out = Path(args.output) if args.output else Path(args.netlist).with_suffix("")
     write_outputs(out, res.layout, netlist, res.check, title)
-    st = res.layout.stats()
+    report.update(written=True, output=str(out))
     print(f"{title}: board {st['board']}; {st['leg_bends']} leg bends, {st['solder_bridges']} solder "
           f"bridges, {st['bare_wires']} bare wires ({st['bare_wire_length']} holes), "
           f"{st['jumpers']} jumpers  [{res.tried} routed layouts tried in {res.seconds:.1f} s]")
@@ -143,6 +156,12 @@ def cmd_check(args) -> int:
     for line in res.lines():
         print(line)
     return 0 if res.ok else 1
+
+
+def cmd_ui(args) -> int:
+    from .ui.server import serve
+    return serve(args.workspace, args.host, args.port, open_browser=args.open,
+                 verbose=args.verbose)
 
 
 def main(argv=None) -> int:
@@ -180,6 +199,8 @@ def main(argv=None) -> int:
     p.add_argument("--allow-oversize", action="store_true",
                    help="if nothing fits the limit, still write the best layout found")
     p.add_argument("--title")
+    p.add_argument("--report", metavar="FILE",
+                   help="also write a JSON summary of the run (exit code, fit, stats, runtime)")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_layout)
 
@@ -187,6 +208,17 @@ def main(argv=None) -> int:
     p.add_argument("layout")
     p.add_argument("netlist")
     p.set_defaults(fn=cmd_check)
+
+    p = sub.add_parser("ui", help="start the local web interface")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="address to listen on (default 127.0.0.1: this machine only)")
+    p.add_argument("--port", type=int, default=8765, help="port (default 8765; 0 = any free port)")
+    p.add_argument("--workspace", default="perfboard-workspace",
+                   help="folder for uploaded netlists, parts files and outputs "
+                        "(default ./perfboard-workspace)")
+    p.add_argument("--open", action="store_true", help="open the page in the default browser")
+    p.add_argument("-v", "--verbose", action="store_true", help="log every request")
+    p.set_defaults(fn=cmd_ui)
 
     args = ap.parse_args(argv)
     if getattr(args, "max_size_mm", None):
