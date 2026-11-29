@@ -3,7 +3,10 @@
 // four tools (bent leg, solder bridge, bare wire, insulated jumper), get refusals (short,
 // jumper over a body, overlapping parts, too-far leg), undo/redo, save, reload, and load the
 // automatic result. Writes screenshots to OUT.
-//   usage: node tests/e2e/editor_e2e.mjs BASE_URL PROJECT_ID AUTO_PROJECT_ID OUT_DIR
+// Then, on a second led_resistor project, R1 goes diagonally between two chosen holes (a too-long
+// span and a collision refused), gets connected, has one end moved (click, then drag), and the
+// board is saved and reloaded.
+//   usage: node tests/e2e/editor_e2e.mjs BASE_URL PROJECT_ID AUTO_PROJECT_ID OUT_DIR [DIAG_PROJECT_ID]
 // Playwright comes from NODE_PATH (project-local install, see docs/editor.md).
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -11,7 +14,7 @@ import { mkdirSync } from "node:fs";
 
 const require = createRequire((process.env.NODE_PATH || ".") + "/");
 const { chromium } = require("playwright");
-const [BASE, PID, AUTO_PID, OUT] = process.argv.slice(2);
+const [BASE, PID, AUTO_PID, OUT, DIAG_PID] = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
@@ -70,6 +73,7 @@ await expectOk(/J1 placed at B2/);
 
 step("place R1, then try to drop D1 on it (refused)");
 await page.click('#parts li[data-ref="R1"]');
+await click(1, 4);      // two-lead part: lead 1 here; the same hole again = the orientation shown
 await click(1, 4);
 await expectOk(/R1 placed/);
 await page.click('#parts li[data-ref="D1"]');
@@ -78,11 +82,13 @@ await expectRefused(/collide with R1/);
 await hover(6, 6);
 await shot("01-placing-ghost");
 await click(6, 6);
+await click(6, 6);
 await expectOk(/D1 placed at G7/);
 assert.equal(await page.locator("#parts li.placed").count(), 3);
 assert.equal(await page.locator("#g-rats line[data-done='0']").count(), 3);
 
 step("rotate D1 (R), then undo");
+await click(9, 7);   // deselect D1 (a click on an end of the selected part would pick that end up)
 await click(6, 6);   // select tool: selects D1
 assert.deepEqual(await ed(() => window.__ed.sel), { type: "part", ref: "D1" });
 await page.keyboard.press("r");
@@ -225,6 +231,130 @@ if (AUTO_PID && AUTO_PID !== "-") {
   await page.keyboard.press("f");
   await page.mouse.move(5, 5);
   await shot("06-auto-result-bottom");
+}
+
+// ------------------------------------------------------------------ diagonal part
+if (DIAG_PID) {
+  step("diagonal: open a fresh led_resistor project, 10 x 9");
+  await page.goto(`${BASE}/editor#p=${DIAG_PID}`);
+  await page.waitForFunction((pid) => window.__ed.pid === pid && document.body.dataset.ready === "1", DIAG_PID);
+  await page.fill("#board-w", "10");
+  await page.fill("#board-h", "9");
+  await page.click("#btn-resize");
+  await page.click('#parts li[data-ref="J1"]');
+  await click(1, 1);
+  await page.click('#parts li[data-ref="D1"]');
+  await click(6, 6);
+  await click(6, 6);
+  await expectOk(/D1 placed at G7/);
+
+  step("diagonal: R1 from B4: too long to I4, refused");
+  await page.click('#parts li[data-ref="R1"]');
+  await click(1, 3);
+  assert.deepEqual(await ed(() => window.__ed.ghost.anchor), [1, 3]);
+  await hover(8, 3);
+  assert.match(await page.textContent("#hint"), /✗ R1 B4 → I4, 17\.8 mm \(7 holes\).*too long/);
+  await click(8, 3);
+  await expectRefused(/too long: the leads of R1 stretch to 15\.0 mm, this is 17\.8 mm/);
+  await page.keyboard.press("Escape");   // drops lead 1 only; the part is still in hand
+  assert.equal(await ed(() => window.__ed.ghost && window.__ed.ghost.anchor), null);
+
+  step("diagonal: D4 -> H8 would lie over D1's lead, refused");
+  await click(3, 3);
+  await hover(7, 7);
+  assert.equal(await page.$eval("#hint", (e) => e.dataset.ok), "0");
+  await click(7, 7);
+  await expectRefused(/collide with D1/);
+  await page.keyboard.press("Escape");
+
+  step("diagonal: B4 -> E7, 45 degrees, 10.8 mm");
+  await click(1, 3);
+  await hover(4, 6);
+  const hint = await page.textContent("#hint");
+  assert.match(hint, /✓ R1 B4 → E7, 10\.8 mm \(3 × 3 holes\), allowed 7\.5–15\.0 mm/);
+  await ed(() => { document.getElementById("msg").hidden = true; });
+  await shot("07-diagonal-ghost");
+  await click(4, 6);
+  await expectOk(/R1 placed at B4 \(B4 → E7, 10\.8 mm/);
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [4, 6]);
+  assert.equal(await page.locator('#g-bodies g[data-ref="R1"][data-free="1"]').count(), 1);
+
+  step("diagonal: connect it (leg, two wires)");
+  await page.keyboard.press("l");
+  await click(1, 3);
+  await click(1, 1);
+  await expectOk(/Leg of R1.1/);
+  await page.keyboard.press("w");
+  for (const [x, y] of [[4, 6], [4, 7], [7, 7], [7, 6]]) await click(x, y);
+  await page.keyboard.press("Enter");
+  await expectOk(/Wire/);
+  for (const [x, y] of [[6, 6], [6, 1], [2, 1]]) await click(x, y);
+  await page.keyboard.press("Enter");
+  await expectOk(/Wire/);
+  assert.equal((await status()).complete, "1");
+  await page.keyboard.press("v");
+  await click(9, 8);   // nothing selected
+  await page.mouse.move(5, 5);
+  await ed(() => { document.getElementById("msg").hidden = true; });
+  await shot("09-diagonal-complete-bottom");
+  await page.keyboard.press("f");
+  await shot("08-diagonal-complete-top");
+
+  step("diagonal: a jumper over the angled body is refused");
+  await page.keyboard.press("j");
+  await click(0, 5);
+  await click(5, 5);
+  await expectRefused(/over a part body \(R1\)/);
+  await page.keyboard.press("Escape");
+
+  step("diagonal: select R1, click its end E7, then F7: lead 2 moves, the leg of lead 1 stays");
+  await page.keyboard.press("v");
+  await click(9, 8);   // deselect (clicking an end of the selected part would pick that end up)
+  await click(1, 3);
+  assert.deepEqual(await ed(() => window.__ed.sel), { type: "part", ref: "R1" });
+  assert.equal(await page.locator("#g-overlay .end-handle").count(), 2);
+  const n0 = await nConds();
+  await click(4, 6);
+  assert.deepEqual(await ed(() => window.__ed.ghost.anchor), [1, 3]);
+  await hover(5, 6);
+  assert.match(await page.textContent("#hint"), /R1 B4 → F7, 12\.7 mm \(4 × 3 holes\)/);
+  await click(5, 6);
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [5, 6]);
+  assert.equal(await nConds(), n0);               // the leg of R1.1 is kept
+  assert.equal((await status()).complete, "0");   // the wire still ends at E7
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [4, 6]);
+  assert.equal((await status()).complete, "1");
+
+  step("diagonal: drag the end E7 to F6, then undo");
+  await click(1, 3);
+  let c = await ed(([x, y]) => window.__ed.toClient(x, y), [4, 6]);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  c = await ed(([x, y]) => window.__ed.toClient(x, y), [5, 5]);
+  await page.mouse.move(c.x, c.y, { steps: 4 });
+  await page.mouse.up();
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [5, 5]);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [4, 6]);
+
+  step("diagonal: an end back on a straight span becomes an ordinary part (B4 -> F4, span 4)");
+  await click(1, 3);
+  await click(4, 6);
+  await click(5, 3);
+  assert.deepEqual(await ed(() => { const p = window.__ed.state.parts.R1; return [p.to || null, p.rot, p.spec.span]; }), [null, 0, 4]);
+  await page.keyboard.press("Control+z");
+
+  step("diagonal: save, the Python checker agrees; reload");
+  await page.click("#btn-save");
+  await page.waitForFunction(() => document.querySelector("#server-check").dataset.ok !== undefined);
+  const dc = await page.$eval("#server-check", (e) => ({ ...e.dataset, text: e.textContent }));
+  assert.equal(dc.ok, "1", dc.text);
+  assert.equal(dc.agree, "1", dc.text);
+  await page.reload();
+  await page.waitForSelector("body[data-ready='1']");
+  assert.equal((await status()).complete, "1");
+  assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [4, 6]);
 }
 
 assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));

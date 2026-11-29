@@ -14,6 +14,7 @@ const COL = {
 const TOOL_HINT = {
   select: "Click a part or a conductor to select it. M moves the selected part, R rotates it, Del deletes. Drag the board to pan, wheel to zoom.",
   place: "Click to drop the part (its pad 1 goes under the cursor). R rotates, S changes the lead span, Esc cancels.",
+  place2: "Two-lead part: click the hole for lead 1, then the hole for lead 2 (any angle; click the same hole twice for the orientation shown). R rotates, S changes the span, Esc cancels.",
   leg: "Click a component pin with a bendable leg; the holes it can reach light up. Then click where the leg goes.",
   bridge: "Click a pad, then one of its neighbours to join them with a blob of solder.",
   wire: "Click the start hole, then each corner; click the last hole again (or press Enter) to finish. Backspace undoes a corner, Esc cancels.",
@@ -27,7 +28,9 @@ const E = {
   view: "top", tool: "select",
   undo: [], redo: [], dirty: false, savedFile: "",
   sel: null,            // {type: "part", ref} | {type: "cond", index}
-  ghost: null,          // placing: {ref, spec, rot, moving: {x, y, rot, legs: [...]} | null}
+  ghost: null,          // placing: {ref, spec, rot, moving: {x, y, rot, to, spec, legs: [...]} | null,
+  //                       off: pad 2 offset of a free part being moved, anchor: the fixed lead's hole
+  //                       while stretching a two-lead part, fixedPad: "1" | "2", keepLegs: [...]}
   start: null,          // tool start: {hole, targets: Map, pin?}
   wire: null,           // wire in progress: [holes]
   hover: null,          // [x, y]
@@ -193,17 +196,26 @@ function partBody(pp, opts = {}) {
   const g = M.geom(pp);
   const fp = g.fp;
   const bottom = E.view === "bottom";
-  const tr = `translate(${vx(pp.x)} ${pp.y})${bottom ? " scale(-1 1)" : ""} rotate(${pp.rot * 90})`;
+  let angle = pp.rot * 90, b = fp.body, pads = Object.values(fp.pads), span = pp.spec.span;
+  if (g.free) {   // drawn as a straight part of length n, turned to its angle
+    const [dx, dy] = pads[1];
+    const n = Math.sqrt(dx * dx + dy * dy);
+    angle = Math.round(Math.atan2(dy, dx) * 180 / Math.PI * 1000) / 1000;
+    pads = [[0, 0], [n, 0]];
+    b = b[0] === "orect" ? ["rect", n / 2 - b[5], -b[6], n / 2 + b[5], b[6]] : ["circle", n / 2, 0, b[3]];
+    span = n;
+  }
+  const tr = `translate(${vx(pp.x)} ${pp.y})${bottom ? " scale(-1 1)" : ""} rotate(${angle})`;
   const stroke = opts.stroke || COL.bodyEdge;
   const sw = opts.sw || 0.05;
   const kind = pp.spec.kind, pkg = pp.spec.package;
-  const out = s("g", { transform: tr, opacity: opts.opacity ?? (bottom ? 0.25 : 1), "data-ref": pp.ref });
-  const pads = Object.values(fp.pads);
-  if (pkg === "axial" && pp.spec.span > 1)
+  const out = s("g", { transform: tr, opacity: opts.opacity ?? (bottom ? 0.25 : 1), "data-ref": pp.ref, "data-free": g.free ? "1" : null });
+  if (pkg === "axial" && span > 1)
     out.append(s("line", { x1: 0, y1: 0, x2: pads[1][0], y2: 0, stroke: "#8a8a8a", "stroke-width": 0.08 }));
-  if (pkg === "axial" && pp.spec.span === 1)
+  if (pkg === "axial" && span === 1)
     out.append(s("path", { d: "M0 0 C 0.4 -0.6, 0.8 -0.4, 1 0", fill: "none", stroke: "#8a8a8a", "stroke-width": 0.07 }));
-  const b = fp.body;
+  if (pkg === "radial" && g.free)   // splayed leads, from the holes up to the body
+    out.append(s("path", { d: `M0 0 L ${b[1] - b[3] * 0.4} 0 M ${pads[1][0]} 0 L ${b[1] + b[3] * 0.4} 0`, stroke: "#8a8a8a", "stroke-width": 0.08 }));
   const fill = opts.fill || (kind === "resistor" ? "#d9c7a5" : kind === "diode" ? "#333" :
     (pkg === "dip" || pkg === "to220" || pkg === "to92") ? "#2b2b2b" : pkg === "sip" ? "#3b3b3b" :
       ({ led: "#ffb3b3", electrolytic: "#3d5a80", capacitor: "#e8b04a" }[kind] || COL.body));
@@ -381,7 +393,19 @@ function renderOverlay() {
       const [x, y] = pt(hole);
       g.append(s("circle", { cx: x, cy: y, r: 0.2, fill: why ? COL.bad : COL.ok }));
     }
-    $("hint").textContent = why ? "✗ " + why : `${pp.ref} at ${hn([pp.x, pp.y])}, ${pp.rot * 90}°${pp.spec.package === "axial" ? `, span ${pp.spec.span}` : ""}. Click to drop.`;
+    if (E.ghost.anchor) {
+      const [ax, ay] = pt(E.ghost.anchor);
+      g.append(s("circle", { cx: ax, cy: ay, r: 0.42, fill: "none", stroke: COL.ok, "stroke-width": 0.08, class: "anchor" }));
+    }
+    $("hint").textContent = ghostHint(pp, why);
+    $("hint").dataset.ok = why ? "0" : "1";
+  }
+  // a selected two-lead part: its ends can be picked up to change its angle / span
+  if (!E.ghost && E.tool === "select" && E.sel && E.sel.type === "part" && E.state.parts[E.sel.ref] && M.canAngle(E.state.parts[E.sel.ref].spec)) {
+    for (const [pad, hole] of Object.entries(M.geom(E.state.parts[E.sel.ref]).pads)) {
+      const [x, y] = pt(hole);
+      g.append(s("circle", { cx: x, cy: y, r: 0.4, fill: "rgba(255,43,214,.12)", stroke: COL.hl, "stroke-width": 0.07, "stroke-dasharray": "0.15 0.1", class: "end-handle", "data-pad": pad }));
+    }
   }
   // hover cursor
   if (E.hover && onBoard(E.hover)) {
@@ -393,6 +417,28 @@ function renderOverlay() {
     const [x, y] = pt(hole);
     g.append(s("circle", { cx: x, cy: y, r: 0.55, fill: "none", stroke: COL.bad, "stroke-width": 0.12, class: "flash" }));
   }
+}
+
+/** Live description of the part in hand: where, the lead span (mm and holes), and the verdict. */
+function spanText(pp) {
+  const pads = M.geom(pp).pads;
+  if (!pads["2"] || !M.canAngle(pp.spec)) return "";
+  const [a, b] = [pads["1"], pads["2"]];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const mm = M.spanMM(dx, dy);
+  const holes = dx && dy ? `${Math.abs(dx)} × ${Math.abs(dy)} holes` : `${Math.abs(dx + dy)} hole${Math.abs(dx + dy) > 1 ? "s" : ""}`;
+  const [lo, hi] = M.leadSpanRange(pp.spec);
+  const upright = !pp.to && pp.spec.package === "axial" && pp.spec.span === 1;
+  return `${hn(a)} → ${hn(b)}, ${mm.toFixed(1)} mm (${holes})` + (upright ? ", upright" : pp.to ? `, allowed ${lo.toFixed(1)}–${hi.toFixed(1)} mm` : "");
+}
+
+function ghostHint(pp, why) {
+  const g = E.ghost;
+  const where = spanText(pp) || `at ${hn([pp.x, pp.y])}, ${pp.rot * 90}°`;
+  if (why) return `✗ ${pp.ref} ${where}: ${why}`;
+  if (g.anchor) return `✓ ${pp.ref} ${where}. Click to ${g.keepLegs ? "move the lead there" : "place it"}${M.same(E.hover, g.anchor) && !g.keepLegs ? " (this orientation)" : ""}; Esc cancels.`;
+  if (M.canAngle(pp.spec) && !g.moving) return `${pp.ref} ${where}. Click: lead 1 goes here, then click the hole for lead 2 (any angle).`;
+  return `${pp.ref} ${where}${pp.spec.package === "axial" && !pp.to ? `, span ${pp.spec.span}` : ""}. Click to drop.`;
 }
 
 function isNetTarget(hole, net) {
@@ -490,6 +536,7 @@ function renderInfo() {
     const pin = E.pinAt.get(M.key(hh));
     const lab = (pp.spec.pin_labels || {})[pad];
     lines.push(h("div", {}, h("b", { text: `${ref}` }), ` ${E.nl.components[ref].value || ""} · ${pp.spec.package}`));
+    if (M.canAngle(pp.spec)) lines.push(h("div", { class: "muted", text: `leads ${spanText(pp)}` + (pp.to ? " (at an angle)" : "") }));
     lines.push(h("div", { text: `pin ${pin ? pin[1] : pad}${lab ? ` (${lab})` : ""} · reach ${M.pinReach(pp.spec, pad)}` +
       (pin && E.state.conductors.some((c) => c.kind === "leg" && c.pin && c.pin[0] === ref && c.pin[1] === pin[1]) ? " · bent" : "") }));
     lines.push(h("div", {}, "net ", h("b", { text: pin ? (pinNetName(pin[0], pin[1]) || "(none)") : "(unused pin)" })));
@@ -563,7 +610,7 @@ function cancelAction(redraw = true) {
   if (E.ghost && E.ghost.moving) {
     // put a part being moved back where it was, with its legs
     const m = E.ghost.moving;
-    E.state.parts[E.ghost.ref] = { ref: E.ghost.ref, spec: m.spec, x: m.x, y: m.y, rot: m.rot };
+    E.state.parts[E.ghost.ref] = { ref: E.ghost.ref, spec: m.spec, x: m.x, y: m.y, rot: m.rot, ...(m.to ? { to: [...m.to] } : {}) };
     E.state.conductors.push(...m.legs);
     E.undo.pop();
     analyse();
@@ -575,8 +622,17 @@ function cancelAction(redraw = true) {
 }
 
 function ghostPart() {
-  const g = E.ghost;
-  return { ref: g.ref, spec: g.spec, x: E.hover[0], y: E.hover[1], rot: g.rot };
+  const g = E.ghost, hv = E.hover;
+  if (g.anchor) {
+    if (M.same(hv, g.anchor) || (g.origEnd && M.same(hv, g.origEnd))) {
+      if (g.keepLegs) return { ...g.moving, ref: g.ref, ...(g.moving.to ? { to: [...g.moving.to] } : {}) };
+      return { ref: g.ref, spec: g.spec, x: hv[0], y: hv[1], rot: g.rot };
+    }
+    const base = E.specs[g.ref] || g.spec;
+    return g.fixedPad === "1" ? M.twoLeadPart(g.ref, base, g.anchor, hv) : M.twoLeadPart(g.ref, base, hv, g.anchor);
+  }
+  if (g.off) return { ref: g.ref, spec: g.spec, x: hv[0], y: hv[1], rot: 0, to: [hv[0] + g.off[0], hv[1] + g.off[1]] };
+  return { ref: g.ref, spec: g.spec, x: hv[0], y: hv[1], rot: g.rot };
 }
 
 function partClicked(ref) {
@@ -600,7 +656,33 @@ function startPlacing(ref) {
   if (E.view !== "top") setView("top");
   E.ghost = { ref, spec, rot: 0, moving: null };
   E.sel = null;
-  $("hint").textContent = TOOL_HINT.place;
+  $("hint").textContent = M.canAngle(spec) ? TOOL_HINT.place2 : TOOL_HINT.place;
+  render();
+  renderParts();
+}
+
+/** Pick up one end (pad) of a placed two-lead part: the other end stays, the picked lead
+ *  follows the cursor (any angle) until a click sets it. The bent leg of the other end stays. */
+function startMovingEnd(ref, pad) {
+  const pp = E.state.parts[ref];
+  cancelAction(false);
+  E.undo.push(M.cloneState(E.state));
+  const pads = M.geom(pp).pads;
+  const legs = E.state.conductors.filter((c) => c.kind === "leg" && c.pin && c.pin[0] === ref);
+  const pinOf = (c) => M.padFor(pp.spec, c.pin[1]);
+  const keep = legs.filter((c) => pinOf(c) !== pad);
+  E.state.conductors = E.state.conductors.filter((c) => !legs.includes(c));
+  delete E.state.parts[ref];
+  E.tool = "place";
+  for (const b of document.querySelectorAll("#tools button")) b.classList.remove("active");
+  if (E.view !== "top") setView("top");
+  const fixedPad = pad === "1" ? "2" : "1";
+  E.ghost = { ref, spec: pp.spec, rot: pp.rot, anchor: pads[fixedPad], fixedPad, keepLegs: keep, origEnd: pads[pad],
+    moving: { x: pp.x, y: pp.y, rot: pp.rot, spec: pp.spec, legs, ...(pp.to ? { to: [...pp.to] } : {}) } };
+  E.sel = null;
+  analyse();
+  $("hint").textContent = `Moving lead ${pad} of ${ref}: click its new hole (any angle). Esc puts it back.` +
+    (legs.length > keep.length ? " Its bent leg is straightened." : "");
   render();
   renderParts();
 }
@@ -616,7 +698,8 @@ function startMoving(ref) {
   E.tool = "place";
   for (const b of document.querySelectorAll("#tools button")) b.classList.remove("active");
   if (E.view !== "top") setView("top");
-  E.ghost = { ref, spec: pp.spec, rot: pp.rot, moving: { x: pp.x, y: pp.y, rot: pp.rot, spec: pp.spec, legs } };
+  E.ghost = { ref, spec: pp.spec, rot: pp.rot, moving: { x: pp.x, y: pp.y, rot: pp.rot, spec: pp.spec, legs, ...(pp.to ? { to: [...pp.to] } : {}) },
+    off: pp.to ? [pp.to[0] - pp.x, pp.to[1] - pp.y] : null };
   E.sel = null;
   analyse();
   $("hint").textContent = TOOL_HINT.place + (legs.length ? ` (its ${legs.length} bent leg${legs.length > 1 ? "s were" : " was"} straightened)` : "");
@@ -626,22 +709,39 @@ function startMoving(ref) {
 
 function dropPart(hole) {
   E.hover = hole;
+  const g = E.ghost;
+  if (!g.anchor && !g.moving && M.canAngle(g.spec)) {
+    // a two-lead part: this click fixes lead 1, the next one lead 2
+    if (!onBoard(hole)) return refuse("lead 1 must go in a hole on the board");
+    const lead = E.leadAt.get(M.key(hole));
+    if (lead) return refuse(`${g.ref} would collide with ${lead[0]}: hole ${hn(hole)} holds its lead ${lead.join(".")}`);
+    const under = Object.values(E.state.parts).find((pp) => M.pointInShape(hole, M.geom(pp).shape));
+    if (under) return refuse(`${g.ref} would collide with ${under.ref}: hole ${hn(hole)} is under its body`);
+    g.anchor = hole;
+    g.fixedPad = "1";
+    renderOverlay();
+    return;
+  }
+  if (g.keepLegs && (M.same(hole, g.anchor) || M.same(hole, g.origEnd))) { cancelAction(); return say(`${g.ref} left as it was`); }
   const pp = ghostPart();
   const why = M.placementProblem(E.state, pp);
   if (why) return refuse(why);
-  const moving = E.ghost.moving;
+  const moving = g.moving;
   E.ghost = null;
   if (moving) {
     // the undo snapshot was taken when the part was picked up
     E.redo = [];
     E.state.parts[pp.ref] = pp;
+    // moving one end keeps the bent leg of the other one
+    if (g.keepLegs) E.state.conductors.push(...g.keepLegs);
     E.dirty = true;
     refresh();
   } else {
     commit((st) => { st.parts[pp.ref] = pp; });
   }
   E.sel = { type: "part", ref: pp.ref };
-  say(`${pp.ref} placed at ${hn([pp.x, pp.y])}`, "ok");
+  const span = spanText(pp);
+  say(`${pp.ref} placed at ${hn([pp.x, pp.y])}` + (span ? ` (${span})` : ""), "ok");
   // keep placing: pick the next unplaced part automatically? No: back to select.
   setTool("select", { keepView: true });
   renderParts();
@@ -651,7 +751,8 @@ function rotateSelected() {
   if (E.ghost) { E.ghost.rot = (E.ghost.rot + 1) % 4; renderOverlay(); return; }
   if (!(E.sel && E.sel.type === "part")) return say("Select a part first (or pick one up) to rotate it");
   const pp = E.state.parts[E.sel.ref];
-  const np = { ...pp, rot: (pp.rot + 1) % 4 };
+  // a free part turns by 90 degrees around its lead 1
+  const np = pp.to ? { ...pp, to: [pp.x - (pp.to[1] - pp.y), pp.y + (pp.to[0] - pp.x)] } : { ...pp, rot: (pp.rot + 1) % 4 };
   const others = { ...E.state, parts: { ...E.state.parts }, conductors: E.state.conductors.filter((c) => !(c.kind === "leg" && c.pin && c.pin[0] === pp.ref)) };
   delete others.parts[pp.ref];
   const why = M.placementProblem(others, np);
@@ -659,9 +760,9 @@ function rotateSelected() {
   const nlegs = E.state.conductors.length - others.conductors.length;
   commit((st) => {
     st.conductors = st.conductors.filter((c) => !(c.kind === "leg" && c.pin && c.pin[0] === pp.ref));
-    st.parts[pp.ref] = { ref: pp.ref, spec: pp.spec, x: pp.x, y: pp.y, rot: np.rot };
+    st.parts[pp.ref] = { ref: pp.ref, spec: pp.spec, x: pp.x, y: pp.y, rot: np.rot, ...(np.to ? { to: np.to } : {}) };
   });
-  say(`${pp.ref} rotated to ${np.rot * 90}°` + (nlegs ? ` (its bent legs were straightened)` : ""), "ok");
+  say(`${pp.ref} rotated ${np.to ? "by 90° around lead 1" : `to ${np.rot * 90}°`}` + (nlegs ? ` (its bent legs were straightened)` : ""), "ok");
 }
 
 function cycleSpan() {
@@ -713,7 +814,18 @@ function clickHole(hole, ev) {
   if (E.tool === "wire") return wireClick(hole);
 }
 
+/** The pad of the selected two-lead part at this hole, if any. */
+function selectedEndAt(hole) {
+  if (!(E.sel && E.sel.type === "part")) return null;
+  const pp = E.state.parts[E.sel.ref];
+  if (!pp || !M.canAngle(pp.spec)) return null;
+  const hit = Object.entries(M.geom(pp).pads).find(([, hh]) => M.same(hh, hole));
+  return hit ? hit[0] : null;
+}
+
 function selectAt(hole, ev) {
+  const end = selectedEndAt(hole);
+  if (end) return startMovingEnd(E.sel.ref, end);
   const u = toUser(ev);
   const fx = E.view === "bottom" ? E.state.width - 1 - u.x : u.x;
   const partHit = () => {
@@ -731,7 +843,10 @@ function selectAt(hole, ev) {
     const r = f();
     if (r != null) {
       E.sel = typeof r === "number" ? { type: "cond", index: r } : { type: "part", ref: r };
-      const what = E.sel.type === "part" ? `${r} selected: M move · R rotate · Del delete` : `${E.state.conductors[r].kind} selected: Del deletes it`;
+      const pp = E.sel.type === "part" && E.state.parts[r];
+      const what = pp ? `${r} selected${spanText(pp) ? ` (${spanText(pp)})` : ""}: M move · R rotate · Del delete` +
+        (M.canAngle(pp.spec) ? " · click one of its ringed ends to move that lead to any hole" : "")
+        : `${E.state.conductors[r].kind} selected: Del deletes it`;
       $("hint").textContent = what;
       render();
       renderParts();
@@ -840,7 +955,11 @@ function setupInput() {
       return;
     }
     if (ev.button === 2) { ev.preventDefault(); cancelAction(); return; }
-    if (ev.button === 0) clickHole(hole, ev);
+    if (ev.button === 0) {
+      const dragEnd = E.tool === "select" && selectedEndAt(hole);
+      clickHole(hole, ev);
+      if (dragEnd) E.endDrag = { from: hole };   // releasing on another hole drops the lead there
+    }
   });
   svg.addEventListener("pointermove", (ev) => {
     if (drag) {
@@ -863,6 +982,13 @@ function setupInput() {
     }
   });
   svg.addEventListener("pointerup", (ev) => {
+    if (E.endDrag) {
+      const from = E.endDrag.from;
+      E.endDrag = null;
+      const hole = holeAt(ev);
+      if (E.ghost && E.ghost.anchor && !M.same(hole, from)) clickHole(hole, ev);
+      return;
+    }
     if (!drag) return;
     svg.classList.remove("panning");
     const d = drag;
@@ -894,6 +1020,7 @@ function setupInput() {
     if ((ev.ctrlKey || ev.metaKey) && k === "s") { ev.preventDefault(); return save(); }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === " ") { E.space = true; return; }
+    if (ev.key === "Escape" && E.ghost && E.ghost.anchor && !E.ghost.moving) { E.ghost.anchor = null; $("hint").textContent = TOOL_HINT.place2; return renderOverlay(); }
     if (ev.key === "Escape") { cancelAction(); if (E.tool === "place") setTool("select", { keepView: true }); return; }
     if (ev.key === "Enter" && E.wire) return finishWire();
     if (ev.key === "Backspace" && E.wire) { ev.preventDefault(); E.wire = E.wire.length > 1 ? E.wire.slice(0, -1) : null; return renderOverlay(); }

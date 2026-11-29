@@ -60,7 +60,8 @@ def test_editor_end_to_end(server, tmp_path):
     ws.finish_run(auto, "job1", "done")
     base = f"http://127.0.0.1:{server.server_address[1]}"
     out = tmp_path / "shots"
-    r = subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, pid, auto, str(out)],
+    diag = ws.create_from_example("led_resistor")["id"]
+    r = subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, pid, auto, str(out), diag],
                        capture_output=True, text=True, timeout=240, env=ENV)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "all steps passed" in r.stdout
@@ -76,3 +77,11 @@ def test_editor_end_to_end(server, tmp_path):
     # and the CLI's own check command agrees
     from perfboard.cli import main
     assert main(["check", str(saved), str(ws.paths(pid)[0])]) == 0
+    # the diagonal board: R1 between B4 and E7, saved with "to", passes both checks
+    saved = ws.editor_layout_path(diag)
+    data = json.loads(saved.read_text())
+    r1 = next(p for p in data["parts"] if p["ref"] == "R1")
+    assert r1["to"] == [4, 6] and r1["pads"] == {"1": "B4", "2": "E7"}
+    res = check(layout_from_dict(data), load_netlist(ws.paths(diag)[0]))
+    assert res.ok, res.lines()
+    assert main(["check", str(saved), str(ws.paths(diag)[0])]) == 0

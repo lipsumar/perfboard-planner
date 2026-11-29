@@ -552,6 +552,21 @@ export function connectivity(state, nl, ph = pinHoles(state, nl), extra = null) 
 }
 
 // ------------------------------------------------------------------ editor rules
+/** The placed part with pad 1 at p1 and pad 2 at p2. Axis-aligned with one of the part's own
+ *  spans: an ordinary part (span + rotation, as the planner writes it); otherwise a free one. */
+export function twoLeadPart(ref, spec, p1, p2) {
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+  if (dx === 0 || dy === 0) {
+    const d = Math.abs(dx + dy);
+    const straight = spec.package === "axial" ? spanChoices(spec) : [spec.span];
+    if (d && straight.includes(d)) {
+      const rot = dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3;
+      return { ref, spec: { ...spec, span: d }, x: p1[0], y: p1[1], rot };
+    }
+  }
+  return { ref, spec, x: p1[0], y: p1[1], rot: 0, to: [p2[0], p2[1]] };
+}
+
 /** A free part (pp.to set): null, or why its two holes don't suit it (span range, kind). */
 export function spanProblem(pp) {
   if (!pp.to) return null;
