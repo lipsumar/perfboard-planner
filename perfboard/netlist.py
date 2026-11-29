@@ -122,6 +122,20 @@ class Netlist:
                 out[node] = net.name
         return out
 
+    def restricted(self, refs) -> "Netlist":
+        """The netlist seen by a partly built board: only the components in `refs`, and each
+        net with only their pins (used to check a manual layout before every part is placed)."""
+        refs = set(refs)
+        return Netlist({r: c for r, c in self.components.items() if r in refs},
+                       [Net(n.name, [nd for nd in n.nodes if nd[0] in refs]) for n in self.nets])
+
+    def to_dict(self) -> dict:
+        """JSON form for the web editor."""
+        return {"components": {r: {"value": c.value, "pins": c.pins, "symbol":
+                                   f"{c.lib}:{c.part}".strip(":"), "description": c.description}
+                               for r, c in self.components.items()},
+                "nets": [{"name": n.name, "nodes": [list(nd) for nd in n.nodes]} for n in self.nets]}
+
     def routable_nets(self) -> list[Net]:
         """Nets with at least two pins (single-pin nets need no wiring)."""
         return [n for n in self.nets if len(n.nodes) >= 2]
