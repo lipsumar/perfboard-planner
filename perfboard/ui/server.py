@@ -18,7 +18,9 @@ from .workspace import (MAX_NETLIST_BYTES, NotFound, UserError, Workspace, claud
 
 STATIC = Path(__file__).resolve().parent / "static"
 STATIC_FILES = {"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8",
-                "logic.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8"}
+                "logic.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8",
+                "editor.html": "text/html; charset=utf-8", "editor.js": "text/javascript; charset=utf-8",
+                "editor-model.js": "text/javascript; charset=utf-8", "editor.css": "text/css; charset=utf-8"}
 MAX_BODY = MAX_NETLIST_BYTES + 256 * 1024
 # The app page may only load its own files; generated outputs may load nothing at all.
 CSP_APP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -79,6 +81,10 @@ def _route(app: App, method: str, parts: list[str], query: dict, body):
             return 200, ws.placement(pid)
         case ("PUT", ["projects", pid, "constraints"]):
             return 200, ws.save_constraints(pid, (body or {}).get("parts"))
+        case ("GET", ["projects", pid, "editor"]):
+            return 200, ws.editor(pid)
+        case ("PUT", ["projects", pid, "editor", "layout"]):
+            return 200, ws.save_editor_layout(pid, (body or {}).get("layout"))
         case ("PUT", ["projects", pid, "options"]):
             return 200, {"options": ws.save_options(pid, body or {})}
         case ("POST", ["projects", pid, "run"]):
@@ -98,9 +104,11 @@ def _route(app: App, method: str, parts: list[str], query: dict, body):
                 headers["Content-Disposition"] = f'attachment; filename="{dl}"'
             return 200, (f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text") or
                                                    ctype.endswith("json") else ""), headers)
-        case ("GET", ["projects", pid, "source", kind]) if kind in ("netlist", "parts", "constraints"):
+        case ("GET", ["projects", pid, "source", kind]) if kind in ("netlist", "parts", "constraints",
+                                                                              "layout"):
             net, parts = ws.paths(pid)
-            f = {"netlist": net, "parts": parts, "constraints": ws.constraints_path(pid)}[kind]
+            f = {"netlist": net, "parts": parts, "constraints": ws.constraints_path(pid),
+                 "layout": ws.editor_layout_path(pid)}[kind]
             if not f.is_file():
                 raise NotFound(f"no {kind} file yet")
             return 200, (f.read_bytes(), "text/plain; charset=utf-8",
@@ -170,6 +178,7 @@ class Handler(BaseHTTPRequestHandler):
             if method not in ("GET", "HEAD"):
                 return self._error(405, "method not allowed")
             name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+            name = "editor.html" if name == "editor" else name
             if name not in STATIC_FILES:
                 return self._error(404, "not found")
             return self._send(200, ((STATIC / name).read_bytes(), STATIC_FILES[name], {}),

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>perfboard editor</title>
+<link rel="stylesheet" href="editor.css">
+<script type="module" src="editor.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">perfboard editor <span class="muted-dark">manual routing</span></div>
+  <div id="project-name" class="chip"></div>
+  <a id="link-planner" class="toplink" href="/">Planner UI</a>
+  <a id="link-parts" class="toplink" href="/">Edit part data</a>
+  <button id="btn-projects" type="button" class="toplink">Open project…</button>
+</header>
+
+<div class="toolbar" role="toolbar" aria-label="Editor tools">
+  <div class="group" id="tools">
+    <button type="button" data-tool="select" title="Select, move (M), rotate (R), delete (Del) · key V">Select <kbd>V</kbd></button>
+    <button type="button" data-tool="leg" title="Bend a component leg to a hole within its reach · key L">Bend leg <kbd>L</kbd></button>
+    <button type="button" data-tool="bridge" title="Solder bridge between two neighbouring pads · key B">Bridge <kbd>B</kbd></button>
+    <button type="button" data-tool="wire" title="Bare wire along the grid on the back · key W">Bare wire <kbd>W</kbd></button>
+    <button type="button" data-tool="jumper" title="Insulated jumper on the top side, straight · key J">Jumper <kbd>J</kbd></button>
+  </div>
+  <div class="group">
+    <button type="button" id="btn-view" title="Flip the board · key F">View: <b id="view-name">top</b> <kbd>F</kbd></button>
+    <label class="check"><input type="checkbox" id="show-done" checked> done links</label>
+  </div>
+  <div class="group">
+    <button type="button" id="btn-undo" title="Undo · Ctrl+Z">Undo</button>
+    <button type="button" id="btn-redo" title="Redo · Ctrl+Y / Ctrl+Shift+Z">Redo</button>
+  </div>
+  <div class="group">
+    <label>Board <input id="board-w" type="number" min="2" max="200" value="20"> ×
+      <input id="board-h" type="number" min="2" max="200" value="14"></label>
+    <button type="button" id="btn-resize">Resize</button>
+    <button type="button" id="btn-fit" title="Zoom to the board · key 0">Fit</button>
+  </div>
+  <div class="group">
+    <button type="button" id="btn-save" class="primary" title="Save to the project (Ctrl+S)">Save</button>
+    <details class="menu">
+      <summary>File</summary>
+      <div class="menu-body">
+        <button type="button" id="btn-load-saved">Load saved layout</button>
+        <button type="button" id="btn-load-auto">Load the automatic result</button>
+        <button type="button" id="btn-clear">Start over (empty board)</button>
+        <button type="button" id="btn-download">Download layout.json</button>
+        <label class="file">Upload a layout.json <input id="upload" type="file" accept=".json,application/json"></label>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="workspace">
+  <aside class="side left">
+    <h3>Parts <span id="parts-count" class="muted small"></span></h3>
+    <p class="small muted">Click a part to pick it up, then click the board to drop it.
+      <kbd>R</kbd> rotates, <kbd>S</kbd> changes the lead span, <kbd>Esc</kbd> cancels.</p>
+    <ul id="parts" class="parts-list"></ul>
+  </aside>
+
+  <section class="canvas-wrap">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Board">
+      <g id="g-board"></g>
+      <g id="g-holes"></g>
+      <g id="g-bodies"></g>
+      <g id="g-conductors"></g>
+      <g id="g-pads"></g>
+      <g id="g-labels"></g>
+      <g id="g-rats"></g>
+      <g id="g-overlay"></g>
+    </svg>
+    <div id="hint" class="hint"></div>
+    <div id="msg" class="msg" role="status" hidden></div>
+  </section>
+
+  <aside class="side right">
+    <div id="status" class="status"></div>
+    <div id="server-check" class="small muted"></div>
+    <h3>Under the cursor</h3>
+    <div id="info" class="info small muted">Hover a hole or a part.</div>
+    <h3>Problems <span id="problems-count" class="muted small"></span></h3>
+    <ul id="problems" class="problems"></ul>
+  </aside>
+</div>
+
+<dialog id="picker">
+  <h2>Open a project</h2>
+  <p class="small muted">Projects of the planner UI's workspace (the netlist and its parts file).</p>
+  <h3>Recent projects</h3>
+  <ul id="picker-projects" class="pick"></ul>
+  <h3>New from a bundled example</h3>
+  <ul id="picker-examples" class="pick"></ul>
+  <p class="small muted">To load your own KiCad netlist, use the <a href="/">planner UI</a> (1 · Netlist), then come back here.</p>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
+</body>
+</html>

@@ -422,6 +422,61 @@ class Workspace:
             path.unlink()   # nothing constrained: no file, exactly like a fresh project
         return self.placement(pid)
 
+    # ------------------------------------------------------------ manual editor
+    def editor_layout_path(self, pid: str) -> Path:
+        net, _ = self.paths(pid)
+        return net.with_suffix(".layout.json")
+
+    def editor(self, pid: str) -> dict:
+        """What the manual editor needs: the netlist, each part's physical data (the parts
+        file, inferred first if needed), the layout saved by the editor if any, and whether an
+        automatic result exists (the page can load it to continue by hand)."""
+        net, parts_path = self.paths(pid)
+        nl = load_netlist(net)
+        self.parts(pid)
+        specs, _ = resolve_parts(nl, parts_path, make_inferrer("heuristic"))
+        saved = None
+        f = self.editor_layout_path(pid)
+        if f.is_file():
+            try:
+                saved = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                saved = None
+        try:
+            self._run_dir(pid)
+            has_result = (self._run_dir(pid) / "layout.json").is_file()
+        except NotFound:
+            has_result = False
+        ms = self.max_size(pid)
+        return {"name": self._meta(pid)["name"], "netlist": nl.to_dict(),
+                "specs": {r: s.to_dict() for r, s in specs.items()}, "layout": saved,
+                "file": f.name, "has_result": has_result,
+                "board": {"width": ms[0], "height": ms[1]} if ms else {"width": 20, "height": 14}}
+
+    def save_editor_layout(self, pid: str, layout: dict) -> dict:
+        """Save the editor's layout (the planner's layout.json format) next to the netlist and
+        check it with the Python checker, against the netlist reduced to the placed parts."""
+        from ..checker import check
+        if not isinstance(layout, dict):
+            raise UserError('expected {"layout": {...}}')
+        net, _ = self.paths(pid)
+        nl = load_netlist(net)
+        try:
+            lay = layout_from_dict(layout)
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise UserError(f"not a valid layout: {type(exc).__name__}: {exc}") from None
+        if not (1 <= lay.width <= 200 and 1 <= lay.height <= 200):
+            raise UserError("board size must be between 1 and 200 holes")
+        unknown = sorted(set(lay.parts) - set(nl.components))
+        if unknown:
+            raise UserError(f"part(s) not in the netlist: {', '.join(unknown)}")
+        res = check(lay, nl.restricted(lay.parts))
+        unplaced = sorted(set(nl.components) - set(lay.parts))
+        data = dict(layout, check={"ok": res.ok, "lines": res.lines()})
+        self.editor_layout_path(pid).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+        return {"saved": self.editor_layout_path(pid).name, "ok": res.ok,
+                "complete": res.ok and not unplaced, "unplaced": unplaced, "lines": res.lines()}
+
     # ------------------------------------------------------------ runs
     def new_run_dir(self, pid: str, job_id: str) -> Path:
         d = self._dir(pid) / "runs" / job_id
