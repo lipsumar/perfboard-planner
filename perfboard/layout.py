@@ -1,11 +1,12 @@
 """The physical layout: placed parts + back-side conductors + jumpers."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from .netlist import Netlist
-from .parts import (PartSpec, footprint, hole_name, placed_body_cells, placed_pads,
-                    shape_bounds, world_shape)
+from .parts import (GRID_MM, PartSpec, footprint, free_footprint, hole_name, placed_body_cells,
+                    placed_pads, shape_bounds, world_lead, world_shape)
 
 Hole = tuple[int, int]
 
@@ -19,20 +20,51 @@ class PlacedPart:
     x: int
     y: int
     rot: int
+    to: Hole | None = None   # free two-lead part: the hole of pad 2 (any angle; rot is ignored)
+
+    def __post_init__(self):
+        if self.to is not None:
+            self.to = (int(self.to[0]), int(self.to[1]))
+            if not self.spec.can_angle():
+                raise ValueError(f"{self.ref}: only two-lead axial/radial parts can have their "
+                                 "leads in any two holes")
+            if self.to == (self.x, self.y):
+                raise ValueError(f"{self.ref}: both leads in the same hole")
+
+    @property
+    def free(self) -> bool:
+        return self.to is not None
+
+    @property
+    def r(self) -> int:
+        """Effective rotation (a free part's geometry is not rotated)."""
+        return 0 if self.to is not None else self.rot
 
     @property
     def fp(self):
-        key = (id(self.spec), self.spec.span, self.spec.package)
+        key = (id(self.spec), self.spec.span, self.spec.package, self.spec.body_mm, self.to)
         if getattr(self, "_fp_key", None) != key:
-            self._fp, self._fp_key = footprint(self.spec), key
+            fp = (free_footprint(self.spec, self.to[0] - self.x, self.to[1] - self.y)
+                  if self.to is not None else footprint(self.spec))
+            self._fp, self._fp_key = fp, key
         return self._fp
 
+    def span_mm(self) -> float:
+        """Distance between the two lead holes (two-lead parts)."""
+        (x0, y0), (x1, y1) = self.pads()["1"], self.pads()["2"]
+        dx, dy = x1 - x0, y1 - y0
+        return math.sqrt(dx * dx + dy * dy) * GRID_MM
+
     def pads(self) -> dict[str, Hole]:
-        return placed_pads(self.fp, self.x, self.y, self.rot)
+        return placed_pads(self.fp, self.x, self.y, self.r)
 
     def shape(self) -> tuple:
         """Body collision shape in board grid coordinates."""
-        return world_shape(self.fp, self.x, self.y, self.rot)
+        return world_shape(self.fp, self.x, self.y, self.r)
+
+    def lead(self) -> tuple | None:
+        """Flat axial parts: the lead line pad 1 -> pad 2 lying on the top side."""
+        return world_lead(self.fp, self.x, self.y, self.r)
 
     def bounds(self) -> tuple[float, float, float, float]:
         x0, y0, x1, y1 = shape_bounds(self.shape())
@@ -41,7 +73,8 @@ class PlacedPart:
                 max([x1] + [p[0] for p in pads]), max([y1] + [p[1] for p in pads]))
 
     def body_cells(self) -> set[Hole]:
-        return placed_body_cells(self.fp, self.x, self.y, self.rot)
+        """Holes under the body (and, for a free axial part, under its lying leads)."""
+        return placed_body_cells(self.fp, self.x, self.y, self.r)
 
 
 @dataclass
@@ -115,6 +148,7 @@ class Layout:
         return {
             "width": self.width, "height": self.height,
             "parts": [{"ref": p.ref, "x": p.x, "y": p.y, "rot": p.rot * 90,
+                       **({"to": list(p.to)} if p.to is not None else {}),
                        "pads": {k: hole_name(*v) for k, v in p.pads().items()},
                        "spec": p.spec.to_dict()} for p in self.parts.values()],
             "conductors": [{"kind": c.kind, "net": c.net, "pin": list(c.pin) if c.pin else None,

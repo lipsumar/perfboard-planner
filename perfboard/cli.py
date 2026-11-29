@@ -242,7 +242,8 @@ def layout_from_dict(d: dict) -> Layout:
     parts = {}
     for p in d["parts"]:
         spec = PartSpec.from_dict(p["spec"])
-        parts[p["ref"]] = PlacedPart(p["ref"], spec, p["x"], p["y"], (p["rot"] // 90) % 4)
+        parts[p["ref"]] = PlacedPart(p["ref"], spec, p["x"], p["y"], (p["rot"] // 90) % 4,
+                                     tuple(p["to"]) if p.get("to") is not None else None)
     conds = [Conductor(c["kind"], [tuple(h) for h in c["path"]], c.get("net", ""),
                        tuple(c["pin"]) if c.get("pin") else None) for c in d["conductors"]]
     return Layout(d["width"], d["height"], parts, conds, d.get("unrouted", []))

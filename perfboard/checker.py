@@ -118,8 +118,11 @@ def _check_constraints(layout: Layout, cons, res: CheckResult) -> None:
                 f"{hole_name(pp.x, pp.y) if pp.x >= 0 and pp.y >= 0 else (pp.x, pp.y)} rotated {pp.rot * 90}°")
         elif c.rot is not None and pp.rot * 90 != c.rot:
             res.constraint_errors.append(f"{ref} must be rotated {c.rot}°, it is {pp.rot * 90}°")
-        upright = pp.spec.package == "axial" and pp.spec.span == 1
-        if c.span is not None and pp.spec.span != c.span:
+        upright = pp.spec.package == "axial" and pp.spec.span == 1 and not pp.free
+        if c.span is not None and pp.free:
+            res.constraint_errors.append(f"{ref} must have lead span {c.span}, its leads are placed "
+                                         f"freely ({pp.span_mm():.2f} mm apart)")
+        elif c.span is not None and pp.spec.span != c.span:
             res.constraint_errors.append(f"{ref} must have lead span {c.span}, it has {pp.spec.span}")
         if c.mount is not None and upright != (c.mount == "upright"):
             res.constraint_errors.append(f"{ref} must be mounted {c.mount}, it is "
@@ -148,12 +151,20 @@ def _check(layout: Layout, netlist: Netlist) -> CheckResult:
                                        f"{lead_owner[h]} and {ref}.{pad}")
             lead_owner[h] = f"{ref}.{pad}"
         body_cells |= pp.body_cells()
+        if pp.free:
+            lo, hi = pp.spec.lead_span_range()
+            d = pp.span_mm()
+            if d < lo - 1e-9 or d > hi + 1e-9:
+                res.rule_errors.append(f"{ref}: its leads are {d:.2f} mm apart, outside its lead "
+                                       f"span range {lo:.2f}-{hi:.2f} mm")
     refs = list(layout.parts)
     for i, a in enumerate(refs):
         pa = layout.parts[a]
         for b in refs[i + 1:]:
             pb = layout.parts[b]
-            if parts_conflict(pa.shape(), list(pa.pads().values()), pb.shape(), list(pb.pads().values())):
+            la, lb = (pa.lead(), pb.lead()) if (pa.free or pb.free) else (None, None)
+            if parts_conflict(pa.shape(), list(pa.pads().values()), pb.shape(), list(pb.pads().values()),
+                              la, lb):
                 res.rule_errors.append(f"{a} and {b} collide (bodies overlap or a lead goes through a body)")
 
     # --- conductor rules --------------------------------------------------

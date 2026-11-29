@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import math
 import json
 
 from .checker import CheckResult
@@ -44,14 +45,24 @@ def _part_body(pp, view: _View, faint=False, highlight=False) -> str:
     fp = pp.fp
     ox, oy = view.px(pp.x, pp.y)
     mirror = " scale(-1,1)" if view.side == "bottom" else ""
-    tr = f"translate({ox},{oy}){mirror} rotate({pp.rot * 90})"
+    b = fp.body
+    pads = list(fp.pads.values())
+    angle = pp.rot * 90
+    if pp.free:   # drawn like a straight part of length n, then turned to its angle
+        dx, dy = pads[1]
+        n = math.sqrt(dx * dx + dy * dy)
+        angle = round(math.degrees(math.atan2(dy, dx)), 3)
+        pads = [(0, 0), (n, 0)]
+        if b[0] == "orect":
+            b = ("rect", n / 2 - b[5], -b[6], n / 2 + b[5], b[6])
+        else:
+            b = ("circle", n / 2, 0.0, b[3])
+    tr = f"translate({ox},{oy}){mirror} rotate({angle})"
     stroke = COL["hl"] if highlight else COL["body_edge"]
     sw = 2.5 if highlight else 1.2
     op = ' opacity="0.28"' if faint else ""
     out = [f'<g transform="{tr}"{op}>']
-    b = fp.body
     # leads (top side), from pads to body
-    pads = list(fp.pads.values())
     if pp.spec.package == "axial":
         out.append(f'<line x1="0" y1="0" x2="{pads[1][0] * P}" y2="0" stroke="#888" stroke-width="2"/>')
     if b[0] == "rect":
