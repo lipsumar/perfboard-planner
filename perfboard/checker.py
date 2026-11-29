@@ -35,18 +35,34 @@ class CheckResult:
     shorts: list[str] = field(default_factory=list)    # different nets joined
     rule_errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    constraints: list[dict] | None = None   # with constraints: every one, met or not
+    constraint_errors: list[str] = field(default_factory=list)    # hard ones not met
+    constraint_warnings: list[str] = field(default_factory=list)  # soft ones not met
 
     @property
     def ok(self) -> bool:
-        return not (self.missing or self.shorts or self.rule_errors)
+        return not (self.missing or self.shorts or self.rule_errors or self.constraint_errors)
 
     def summary(self) -> str:
         if self.ok:
             s = "OK: physical connectivity matches the netlist; no shorts; all design rules pass."
         else:
             s = (f"FAIL: {len(self.missing)} missing connection(s), {len(self.shorts)} short(s), "
-                 f"{len(self.rule_errors)} rule error(s).")
+                 f"{len(self.rule_errors)} rule error(s)"
+                 + (f", {len(self.constraint_errors)} hard constraint(s) not met."
+                    if self.constraint_errors else "."))
         return s
+
+    def constraint_summary(self) -> str:
+        if self.constraints is None:
+            return ""
+        hard = [i for i in self.constraints if i["hard"]]
+        soft = [i for i in self.constraints if not i["hard"]]
+        out = (f"constraints: {sum(i['ok'] for i in hard)} of {len(hard)} hard constraint(s) met "
+               "(positions, rotations, spans)" if hard else "constraints: no hard ones")
+        if soft:
+            out += f"; {sum(i['ok'] for i in soft)} of {len(soft)} soft (edge/region/near) met"
+        return out + "."
 
     def lines(self) -> list[str]:
         out = [self.summary()]
@@ -54,6 +70,10 @@ class CheckResult:
         out += [f"short: {s}" for s in self.shorts]
         out += [f"rule: {r}" for r in self.rule_errors]
         out += [f"warning: {w}" for w in self.warnings]
+        if self.constraints is not None:
+            out.append(self.constraint_summary())
+            out += [f"constraint: {e}" for e in self.constraint_errors]
+            out += [f"constraint (soft, not met): {w}" for w in self.constraint_warnings]
         return out
 
 
@@ -74,7 +94,42 @@ def _jumper_over(a, b, layout: Layout) -> str | None:
     return None
 
 
-def check(layout: Layout, netlist: Netlist) -> CheckResult:
+def check(layout: Layout, netlist: Netlist, constraints=None) -> CheckResult:
+    """`constraints` (constraints.Constraints, optional): also verify that the layout honours
+    them. Hard ones (position, rotation, span, mount) are checked here from the placed parts
+    alone; a miss is an error. Soft ones (edge, region, near) are measured and reported."""
+    res = _check(layout, netlist)
+    if constraints:
+        _check_constraints(layout, constraints, res)
+    return res
+
+
+def _check_constraints(layout: Layout, cons, res: CheckResult) -> None:
+    from .constraints import report_items
+    items = report_items(cons, layout)
+    for ref, c in cons.parts.items():
+        pp = layout.parts.get(ref)
+        if pp is None:
+            continue
+        # independent re-statement of the hard rules, straight from the placed part
+        if c.at is not None and ((pp.x, pp.y) != tuple(c.at) or pp.rot * 90 != (c.rot or 0)):
+            res.constraint_errors.append(
+                f"{ref} must be at {hole_name(*c.at)} rotated {c.rot or 0}°, but its pad 1 is at "
+                f"{hole_name(pp.x, pp.y) if pp.x >= 0 and pp.y >= 0 else (pp.x, pp.y)} rotated {pp.rot * 90}°")
+        elif c.rot is not None and pp.rot * 90 != c.rot:
+            res.constraint_errors.append(f"{ref} must be rotated {c.rot}°, it is {pp.rot * 90}°")
+        upright = pp.spec.package == "axial" and pp.spec.span == 1
+        if c.span is not None and pp.spec.span != c.span:
+            res.constraint_errors.append(f"{ref} must have lead span {c.span}, it has {pp.spec.span}")
+        if c.mount is not None and upright != (c.mount == "upright"):
+            res.constraint_errors.append(f"{ref} must be mounted {c.mount}, it is "
+                                         f"{'upright' if upright else 'flat'}")
+    res.constraints = items
+    res.constraint_warnings += [f"{i['ref']} {i['kind']}: {i['detail']}" for i in items
+                                if not i["hard"] and not i["ok"]]
+
+
+def _check(layout: Layout, netlist: Netlist) -> CheckResult:
     res = CheckResult()
     W, H = layout.width, layout.height
 

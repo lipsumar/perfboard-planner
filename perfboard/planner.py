@@ -26,6 +26,8 @@ import time
 from dataclasses import dataclass, replace
 
 from .checker import CheckResult, check
+from .constraints import (ConstraintError, Constraints, apply_to_specs, report_items,
+                          soft_penalty, validate)
 from .layout import Layout, PlacedPart
 from .netlist import Netlist
 from .parts import PartSpec, parts_conflict
@@ -54,6 +56,10 @@ class PlanResult:
     rotated: bool = False      # the board fits the limit only turned by 90 degrees
     reason: str = ""           # why it doesn't fit (when fits is False)
     smallest: str = ""         # smallest board of a legal (fully routed) layout seen
+    constraints: list | None = None   # report_items(): every constraint, met or not
+    constraints_ok: bool = True       # False: the pinned parts leave connections unrouted
+    constraint_reason: str = ""
+    unconstrained: str = ""    # board size a quick search without the constraints routed
 
 
 @dataclass
@@ -69,8 +75,15 @@ class _Cand:
 
 class _Planner:
     def __init__(self, netlist: Netlist, specs: dict[str, PartSpec], effort: int, log,
-                 max_size=None, rotate: bool = True):
+                 max_size=None, rotate: bool = True, constraints: Constraints | None = None):
         self.nl = netlist
+        self.cons = constraints if constraints else None
+        self.fixed = self.cons.fixed() if self.cons else {}
+        self.rot_fixed = self.cons.rot_fixed() if self.cons else {}
+        self.absolute = bool(self.fixed)   # pinned parts: coordinates are board holes
+        self._oob = False
+        # soft edge constraints: the board margin decides how far a part is from the edge
+        self.edge_margin = bool(self.cons) and any(c.edge for c in self.cons.parts.values())
         self.max_size = tuple(max_size) if max_size else None
         self.rotate = rotate
         self.smallest_legal: _Cand | None = None   # smallest fully routed layout (any size)
@@ -102,6 +115,13 @@ class _Planner:
         b = {r: p.bounds() for r, p in parts.items()}
         minx = min(math.floor(v[0] + 0.5) for v in b.values())
         miny = min(math.floor(v[1] + 0.5) for v in b.values())
+        if self.absolute:
+            # pinned parts: the board's top-left hole is (0, 0), it grows right and down,
+            # and the margin applies to the right and bottom edges only
+            self._oob = minx < 0 or miny < 0
+            W = math.ceil(max(v[2] for v in b.values()) - 0.5) + 1 + c.margin
+            H = math.ceil(max(v[3] for v in b.values()) - 0.5) + 1 + c.margin
+            return parts, W, H
         dx, dy = c.margin - minx, c.margin - miny
         for p in parts.values():
             p.x += dx
@@ -149,6 +169,10 @@ class _Planner:
         ex = self.excess(W, H)
         c.fits = ex == 0
         c.score = raw if c.fits else raw + OVERSIZE + OVERSIZE_STEP * ex
+        if self.cons:
+            c.score += soft_penalty(self.cons, res.layout)
+            if self._oob:   # a part before hole (0, 0): never a valid board
+                c.score += 2 * OVERSIZE
         if self.max_size:
             s = self.smallest_legal
             if not res.layout.unrouted and (s is None or (ex, W * H, raw) < (
@@ -173,9 +197,15 @@ class _Planner:
             if self.max_size:
                 # aim for a margin of 1 hole on even seeds and 0 on odd ones
                 m0 = 0 if seed % 2 else 1
-                dims = (self.max_size[0] - 2 * m0, self.max_size[1] - 2 * m0)
-            pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w,
-                        max_dims=dims, rotate=self.rotate)
+                m2 = m0 if self.absolute else 2 * m0   # absolute: right/bottom margin only
+                dims = (self.max_size[0] - m2, self.max_size[1] - m2)
+            if self.cons:
+                pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w,
+                            max_dims=dims, rotate=self.rotate, fixed=self.fixed,
+                            rot_fixed=self.rot_fixed, constraints=self.cons)
+            else:
+                pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w,
+                            max_dims=dims, rotate=self.rotate)
             for m in margins:
                 if self.max_size:
                     _, W, H = self.build(_Cand(pos, spans, m, None))
@@ -193,10 +223,13 @@ class _Planner:
         """Parts on nets that currently need a bare wire or a jumper, or failed."""
         bad = {k.net for k in c.layout.conductors if k.kind in ("wire", "jumper")}
         bad |= {u.split(":")[0] for u in c.layout.unrouted}
-        return sorted({ref for n in self.nl.routable_nets() if n.name in bad for ref, _ in n.nodes})
+        return sorted({ref for n in self.nl.routable_nets() if n.name in bad for ref, _ in n.nodes
+                       if ref not in self.fixed})
 
     def moves(self, c: _Cand, rng: random.Random, focus: list[str]) -> tuple[_Cand, list[str]] | None:
-        refs = list(c.pos)
+        refs = [r for r in c.pos if r not in self.fixed]   # pinned parts never move
+        if not refs:
+            return None
         pos = dict(c.pos)
         spans = dict(c.spans)
         pick = (lambda: rng.choice(focus)) if focus and rng.random() < 0.6 else (lambda: rng.choice(refs))
@@ -209,10 +242,12 @@ class _Planner:
             moved = [r]
         elif kind < 0.62:
             r = pick()
+            if r in self.rot_fixed:
+                return None
             x, y, rot = pos[r]
             pos[r] = (x, y, (rot + rng.choice((1, 2, 3))) % 4)
             moved = [r]
-        elif self.max_size and kind < 0.66:
+        elif (self.max_size or self.edge_margin) and kind < 0.66:
             ms = [m for m in (0, 1, 2) if m != c.margin]
             return _Cand(pos, spans, rng.choice(ms), c.bus), []
         elif kind < 0.80 and len(refs) > 1:
@@ -245,7 +280,7 @@ class _Planner:
                 continue
             cand, moved = mv
             parts, W, H = self.build(cand)
-            if self.collides(parts, moved):
+            if self.collides(parts, moved) or self._oob:
                 continue
             if cur.fits and self.excess(W, H):
                 continue   # never leave the size limit once inside it
@@ -280,17 +315,33 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
          margins=(1, 2), iterations: int | None = None, bus: bool = True,
          time_limit: float | None = None, log=None, random_orders: int | None = None,
          steps: int | None = None, max_size: tuple[int, int] | None = None,
-         rotate: bool = True, deadline_at: float | None = None) -> PlanResult:
+         rotate: bool = True, deadline_at: float | None = None,
+         constraints: Constraints | None = None) -> PlanResult:
     """Place and route. `effort` > 1 keeps refining the effort-1 result for
     (effort - 1) more rounds, so it never scores worse; `time_limit` (seconds)
     stops the refinement early. `max_size` = (columns, rows) in holes is a hard
     limit on the board (either orientation when `rotate`).
+    `constraints` (constraints.Constraints): pinned parts never move (their coordinates
+    are board holes, and the size limit is then used as given, without turning), locked
+    rotations and spans are kept, soft constraints are scored. Conflicts raise
+    ConstraintError before any work is done.
     `random_orders` is accepted for backwards compatibility and ignored."""
     t0 = time.time()
     deadline = t0 + time_limit if time_limit else math.inf
     if deadline_at is not None:
         deadline = min(deadline, deadline_at)
-    p = _Planner(netlist, specs, effort, log, max_size, rotate)
+    cons = constraints if constraints else None
+    free_specs = specs
+    if cons:
+        errors = validate(cons, netlist, specs, max_size)
+        if errors:
+            raise ConstraintError(errors, conflict=True)
+        specs = apply_to_specs(specs, cons)
+        if cons.has_fixed:
+            rotate = False
+        if any(c.edge and c.within == 0 for c in cons.parts.values()):
+            margins = tuple(sorted(set(margins) | {0}))
+    p = _Planner(netlist, specs, effort, log, max_size, rotate, cons)
     if max_size:
         margins = tuple(sorted(set(margins) | {0, 1}))
     cands = p.initial(seeds, margins, iterations)
@@ -338,8 +389,19 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
             if c.score < best.score:
                 best = c
     layout = best.layout
-    res = PlanResult(layout=layout, check=check(layout, netlist), score=best.score, tried=p.tried,
+    res = PlanResult(layout=layout, check=check(layout, netlist, cons), score=best.score, tried=p.tried,
                      seconds=time.time() - t0, bus=best.bus, max_size=p.max_size)
+    if cons:
+        return _with_constraints(_size_limit(res, p, best, netlist, specs, seeds, bus, deadline,
+                                             steps, t0, cons),
+                                 netlist, free_specs, cons, seeds, bus, deadline, steps,
+                                 max_size, t0)
+    return _size_limit(res, p, best, netlist, specs, seeds, bus, deadline, steps, t0, None)
+
+
+def _size_limit(res, p, best, netlist, specs, seeds, bus, deadline, steps, t0, cons):
+    """With a size limit: whether the result fits, and why not (see plan)."""
+    layout = res.layout
     if not p.max_size:
         return res
     a, b = p.max_size
@@ -368,18 +430,44 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
         # nothing was fully routed under the squeeze: a quick search without the
         # limit gives the size that does work and a best-effort layout
         free = plan(netlist, specs, seeds=max(2, seeds // 2), effort=1, margins=(1,), bus=bus,
-                    deadline_at=deadline, steps=steps)
+                    deadline_at=deadline, steps=steps, constraints=cons)
         if not free.layout.unrouted:
             small = _Cand({}, {}, 1, free.bus, free.score, free.layout)
             res.smallest = f"{free.layout.width}x{free.layout.height}"
         res.tried += free.tried
     # hand back the fully routed layout closest to the limit, if there is one
-    if small is not None and check(small.layout, netlist).ok:
+    if small is not None and check(small.layout, netlist, cons).ok:
         res.layout = small.layout
-        res.check = check(res.layout, netlist)
+        res.check = check(res.layout, netlist, cons)
         res.score = small.score
         res.bus = small.bus
         res.rotated = not (res.layout.width <= a and res.layout.height <= b)
+    res.seconds = time.time() - t0
+    return res
+
+
+def _with_constraints(res, netlist, free_specs, cons, seeds, bus, deadline, steps, max_size, t0):
+    """Report every constraint on the final layout; when parts are pinned and the layout
+    doesn't pass the checker, say so and find out whether the pins are the reason."""
+    res.constraints = report_items(cons, res.layout)
+    hard_bad = [i for i in res.constraints if i["hard"] and not i["ok"]]
+    if hard_bad:   # never expected: every candidate honours them
+        res.constraints_ok = False
+        res.constraint_reason = "hard constraint(s) not met: " + "; ".join(
+            f"{i['ref']} {i['kind']} ({i['detail']})" for i in hard_bad)
+    elif cons.has_fixed and not res.check.ok and res.fits:
+        res.constraints_ok = False
+        lay = res.layout
+        pinned = sorted(r for r in cons.fixed())
+        what = (f"{len(lay.unrouted)} connection(s) could not be routed without a short "
+                f"({', '.join(lay.unrouted[:4])}{', ...' if len(lay.unrouted) > 4 else ''})"
+                if lay.unrouted else res.check.summary())
+        res.constraint_reason = (f"with {', '.join(pinned)} pinned, {what}")
+        free = plan(netlist, free_specs, seeds=max(2, seeds // 2), effort=1, margins=(1,),
+                    bus=bus, deadline_at=deadline, steps=steps, max_size=max_size)
+        res.tried += free.tried
+        if free.check.ok and free.fits:
+            res.unconstrained = f"{free.layout.width}x{free.layout.height}"
     res.seconds = time.time() - t0
     return res
 

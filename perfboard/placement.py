@@ -10,6 +10,7 @@ import math
 import random
 
 from .netlist import Netlist
+from .constraints import soft_misses
 from .parts import PartSpec, footprint, parts_conflict, rotate, shape_bounds, world_shape
 
 CONFLICT_W = 40.0
@@ -45,13 +46,26 @@ class _Part:
 
 def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
           iterations: int | None = None, area_w: float = AREA_W,
-          max_dims: tuple[int, int] | None = None, rotate: bool = True) -> dict[str, tuple[int, int, int]]:
+          max_dims: tuple[int, int] | None = None, rotate: bool = True,
+          fixed: dict | None = None, rot_fixed: dict | None = None,
+          constraints=None) -> dict[str, tuple[int, int, int]]:
     """Returns ref -> (x, y, rot); coordinates are shifted so that every pad and
     body is at x, y >= 0 (body edges may sit up to half a pitch before a hole).
     `max_dims` (columns, rows, in holes, margins excluded) adds a heavy penalty per
-    hole the parts' extent goes beyond it; with `rotate` either orientation counts."""
+    hole the parts' extent goes beyond it; with `rotate` either orientation counts.
+
+    Placement constraints: `fixed` (ref -> (x, y, rot)) parts never move and are never
+    swapped, and coordinates are then absolute board holes (nothing is shifted; the other
+    parts are pulled to x, y >= 0 and, with `max_dims`, inside [0, max_dims)); `rot_fixed`
+    (ref -> rot) parts keep that rotation; the soft constraints of `constraints` (edge,
+    region, near) add a heavy penalty per hole they are missed by."""
     rng = random.Random(seed)
     refs = list(netlist.components)
+    fixed = dict(fixed or {})
+    rot_fixed = dict(rot_fixed or {})
+    absolute = bool(fixed)
+    movable = [r for r in refs if r not in fixed]
+    soft = constraints if constraints is not None and constraints.has_soft else None
     parts = {r: _Part(r, specs[r], netlist.components[r].pins) for r in refs}
     nets = [list(n.nodes) for n in netlist.routable_nets()]
     nets_of = {r: [i for i, n in enumerate(nets) if any(ref == r for ref, _ in n)] for r in refs}
@@ -69,12 +83,22 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
     side = max(8, int(math.sqrt(area_est * 3.0)) + 3)
 
     pos = {r: [rng.randrange(side), rng.randrange(side), rng.randrange(4)] for r in refs}
+    for r, rot in rot_fixed.items():
+        if r in pos:
+            pos[r][2] = rot
+    for r, (x, y, rot) in fixed.items():
+        pos[r] = [x, y, rot]
     geo = {}
+
+    oob: dict = {}   # absolute frame: holes by which a movable part sits before (0, 0)
 
     def update_geo(r):
         x, y, rot = pos[r]
         p = parts[r]
         geo[r] = (p.shape(x, y, rot), p.pads(x, y, rot), p.bounds(x, y, rot))
+        if absolute and r not in fixed:
+            b = geo[r][2]
+            oob[r] = max(0, -math.floor(b[0] + 0.5)) + max(0, -math.floor(b[1] + 0.5))
 
     for r in refs:
         update_geo(r)
@@ -154,11 +178,24 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
                     best[k] = d
         return total
 
+    soft_refs = sorted({r for r, c in soft.parts.items() if r in parts} |
+                       {c.near for c in soft.parts.values() if c.near in parts}) if soft else []
+
     def area():
         x0 = min(g[2][0] for g in geo.values())
         y0 = min(g[2][1] for g in geo.values())
         x1 = max(g[2][2] for g in geo.values())
         y1 = max(g[2][3] for g in geo.values())
+        if soft is not None:
+            extent[:] = [x0, y0, x1, y1]
+        if absolute:   # the board starts at hole (0, 0); parts may not go before it
+            out = sum(oob.values())
+            w = math.ceil(x1 - 0.5) + 1
+            h = math.ceil(y1 - 0.5) + 1
+            a = w * h + LIMIT_W / max(area_w, 1e-9) * out
+            if max_dims:
+                a += LIMIT_W / max(area_w, 1e-9) * oversize((w, h), max_dims, False)
+            return a
         a = (x1 - x0 + 1) * (y1 - y0 + 1)
         if max_dims:
             w = math.ceil(x1 - 0.5) - math.floor(x0 + 0.5) + 1
@@ -168,26 +205,44 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
 
     net_len = [hpwl(i) for i in range(len(nets))]
 
+    extent = [0, 0, 0, 0]   # parts' bounds, set by area()
+
+    def soft_cost():
+        """Holes by which the soft constraints are missed, on the parts' current extent
+        (call after area())."""
+        pads = {r: geo[r][1] for r in soft_refs}
+        bx0, by0, bx1, by1 = extent
+        x0 = 0 if absolute else math.floor(bx0 + 0.5)
+        y0 = 0 if absolute else math.floor(by0 + 0.5)
+        W = math.ceil(bx1 - 0.5) + 1 - x0
+        H = math.ceil(by1 - 0.5) + 1 - y0
+        return sum(m for _, _, m in soft_misses(soft, pads, W, H, x0, y0))
+
     def total():  # noqa: E306
-        return sum(net_len) + CONFLICT_W * len(conflicts) + area_w * area() + adj_total
+        t = sum(net_len) + CONFLICT_W * len(conflicts) + area_w * area() + adj_total
+        if soft is not None:
+            t += LIMIT_W * soft_cost()
+        return t
 
     cost = total()
     n_iter = iterations or min(50000, 2500 * len(refs))
+    if not movable:
+        n_iter = 0
     t0, t1 = 6.0, 0.03
     for it in range(n_iter):
         t = t0 * (t1 / t0) ** (it / n_iter)
         move = rng.random()
-        if move < 0.15 and len(refs) > 1:
-            a, b = rng.sample(refs, 2)
+        if move < 0.15 and len(movable) > 1:
+            a, b = rng.sample(movable, 2)
             changed = [a, b]
             old = {r: list(pos[r]) for r in changed}
             pos[a][0], pos[b][0] = old[b][0], old[a][0]
             pos[a][1], pos[b][1] = old[b][1], old[a][1]
         else:
-            r = rng.choice(refs)
+            r = rng.choice(movable)
             changed = [r]
             old = {r: list(pos[r])}
-            if move < 0.35:
+            if move < 0.35 and r not in rot_fixed:
                 pos[r][2] = rng.randrange(4)
             else:
                 span = max(1, int(3 * t / t0 * side / 4) + 1)
@@ -228,8 +283,11 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             for i, v in old_len.items():
                 net_len[i] = v
 
+    if absolute:
+        _legalize(refs, pos, parts, geo, update_geo, fixed, rot_fixed, max_dims)
+        return {r: tuple(pos[r]) for r in refs}
     if conflicts:
-        _legalize(refs, pos, parts, geo, update_geo)
+        _legalize(refs, pos, parts, geo, update_geo, rot_fixed=rot_fixed)
 
     minx = min(math.floor(g[2][0] + 0.5) for g in geo.values())
     miny = min(math.floor(g[2][1] + 0.5) for g in geo.values())
@@ -246,30 +304,50 @@ def oversize(dims, limit, rotate: bool = True) -> int:
     return ex
 
 
-def _legalize(refs, pos, parts, geo, update_geo):
-    """Move colliding parts to the nearest collision-free spot (ring search)."""
-    def clashes(r, placed):
-        return any(parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1]) for o in placed)
+def _legalize(refs, pos, parts, geo, update_geo, fixed=None, rot_fixed=None, max_dims=None):
+    """Move colliding parts to the nearest collision-free spot (ring search). Pinned parts
+    (`fixed`) stay put; with them, the others must also stay at x, y >= 0 (and inside
+    `max_dims` when it is given, if possible)."""
+    fixed = fixed or {}
+    rot_fixed = rot_fixed or {}
 
-    placed = []
-    for r in refs:
-        if not clashes(r, placed):
-            placed.append(r)
-            continue
-        x, y, _ = pos[r]
-        found = False
+    strict = [bool(max_dims)]
+
+    def outside(r):
+        if not fixed:
+            return False
+        b = geo[r][2]
+        if math.floor(b[0] + 0.5) < 0 or math.floor(b[1] + 0.5) < 0:
+            return True
+        return strict[0] and (math.ceil(b[2] - 0.5) >= max_dims[0] or
+                              math.ceil(b[3] - 0.5) >= max_dims[1])
+
+    def clashes(r, placed):
+        return outside(r) or any(parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1])
+                                 for o in placed)
+
+    def search(r, placed, x, y):
         for radius in range(1, 80):
             ring = [(dx, dy) for dx in range(-radius, radius + 1) for dy in range(-radius, radius + 1)
                     if max(abs(dx), abs(dy)) == radius]
             for dx, dy in ring:
-                for rr in range(4):
+                for rr in ([rot_fixed[r]] if r in rot_fixed else range(4)):
                     pos[r] = [x + dx, y + dy, rr]
                     update_geo(r)
                     if not clashes(r, placed):
-                        found = True
-                        break
-                if found:
-                    break
-            if found:
-                break
+                        return True
+        return False
+
+    placed = [r for r in refs if r in fixed]
+    for r in refs:
+        if r in fixed:
+            continue
+        if not clashes(r, placed):
+            placed.append(r)
+            continue
+        x, y, _ = pos[r]
+        if not search(r, placed, x, y) and strict[0]:
+            strict[0] = False   # no room inside the limit: at least avoid collisions
+            search(r, placed, x, y)
+            strict[0] = True
         placed.append(r)

@@ -1,0 +1,7 @@
+{
+ "_help": "LM317 supply: the AC input on the left edge, the output on the right edge (soft region constraints; nothing is pinned). Use: perfboard layout examples/lm317_psu.net --constraints examples/constraints/lm317_psu.edges.json",
+ "parts": {
+  "J1": {"edge": "left", "within": 0, "note": "AC input"},
+  "J2": {"edge": "right", "within": 0, "note": "DC output"}
+ }
+}

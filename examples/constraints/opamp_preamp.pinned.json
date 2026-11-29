@@ -1,0 +1,9 @@
+{
+ "_help": "Op-amp preamp: the LM358 and the input connector are placed in advance. Coordinates are holes, 0-based, seen from the top (column 0 = left edge). Use: perfboard layout examples/opamp_preamp.net --constraints examples/constraints/opamp_preamp.pinned.json",
+ "parts": {
+  "U1": {"at": [5, 3], "rot": 0, "note": "DIP-8 socket, pin 1 top left"},
+  "J2": {"at": [0, 4], "rot": 90, "note": "input connector on the left edge"},
+  "J3": {"edge": "right", "within": 0, "note": "output connector on the right edge"},
+  "J1": {"edge": "top", "within": 0, "note": "power connector on the top edge"}
+ }
+}
