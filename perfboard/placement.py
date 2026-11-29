@@ -1,70 +1,86 @@
 """Grid placement by simulated annealing.
 
-Cost = half-perimeter wire length (HPWL) of every net + a heavy penalty per
-overlapping keep-out cell (lead holes + body cells) + a small area penalty."""
+Cost = half-perimeter wire length (HPWL) of every net
+     + a heavy penalty per colliding pair of parts (body/body overlap, a lead
+       through another part's body, two leads in one hole)
+     + a small penalty for the board area."""
 from __future__ import annotations
 
 import math
 import random
 
 from .netlist import Netlist
-from .parts import PartSpec, footprint, rotate
+from .parts import PartSpec, footprint, parts_conflict, rotate, shape_bounds, world_shape
 
-OVERLAP_W = 40.0
+CONFLICT_W = 40.0
 AREA_W = 0.08
 
 
 class _Part:
     def __init__(self, ref, spec: PartSpec, pins_used):
         self.ref = ref
-        fp = footprint(spec)
+        self.fp = footprint(spec)
         self.pad_of_pin = {pin: spec.pad_for(pin) for pin in pins_used}
-        self.rot_pads = []
-        self.rot_keep = []
-        for r in range(4):
-            self.rot_pads.append({k: rotate(v, r) for k, v in fp.pads.items()})
-            self.rot_keep.append([rotate(c, r) for c in fp.keepout()])
-        # 2-terminal symmetric parts don't need 4 rotations, but keeping all is harmless.
+        self.rot_pads = [{k: rotate(v, r) for k, v in self.fp.pads.items()} for r in range(4)]
+        self.rot_shape = [world_shape(self.fp, 0, 0, r) for r in range(4)]
+
+    def shape(self, x, y, rot):
+        sh = self.rot_shape[rot]
+        if sh[0] == "circle":
+            return ("circle", sh[1] + x, sh[2] + y, sh[3])
+        return ("rect", sh[1] + x, sh[2] + y, sh[3] + x, sh[4] + y)
+
+    def pads(self, x, y, rot):
+        return [(x + dx, y + dy) for dx, dy in self.rot_pads[rot].values()]
+
+    def bounds(self, x, y, rot):
+        bx0, by0, bx1, by1 = shape_bounds(self.shape(x, y, rot))
+        pads = self.pads(x, y, rot)
+        return (min(bx0, min(p[0] for p in pads)), min(by0, min(p[1] for p in pads)),
+                max(bx1, max(p[0] for p in pads)), max(by1, max(p[1] for p in pads)))
 
 
 def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
-          iterations: int | None = None, adjacency_w: float = 0.0) -> dict[str, tuple[int, int, int]]:
-    """Returns ref -> (x, y, rot) with all keep-outs at x, y >= 0."""
+          iterations: int | None = None) -> dict[str, tuple[int, int, int]]:
+    """Returns ref -> (x, y, rot); coordinates are shifted so that every pad and
+    body is at x, y >= 0 (body edges may sit up to half a pitch before a hole)."""
     rng = random.Random(seed)
     refs = list(netlist.components)
     parts = {r: _Part(r, specs[r], netlist.components[r].pins) for r in refs}
-    nets = [[(ref, pin) for ref, pin in n.nodes] for n in netlist.routable_nets()]
+    nets = [list(n.nodes) for n in netlist.routable_nets()]
     nets_of = {r: [i for i, n in enumerate(nets) if any(ref == r for ref, _ in n)] for r in refs}
 
-    total_cells = sum(len(p.rot_keep[0]) for p in parts.values())
-    side = max(8, int(math.sqrt(total_cells * 4.0)) + 4)
+    area_est = 0.0
+    for p in parts.values():
+        x0, y0, x1, y1 = p.bounds(0, 0, 0)
+        area_est += (x1 - x0 + 1) * (y1 - y0 + 1)
+    side = max(8, int(math.sqrt(area_est * 3.0)) + 3)
 
-    pos = {}
-    for r in refs:
-        pos[r] = [rng.randrange(side), rng.randrange(side), rng.randrange(4)]
+    pos = {r: [rng.randrange(side), rng.randrange(side), rng.randrange(4)] for r in refs}
+    geo = {}
 
-    occ: dict[tuple[int, int], int] = {}
-
-    def cells(r):
+    def update_geo(r):
         x, y, rot = pos[r]
-        return [(x + dx, y + dy) for dx, dy in parts[r].rot_keep[rot]]
+        p = parts[r]
+        geo[r] = (p.shape(x, y, rot), p.pads(x, y, rot), p.bounds(x, y, rot))
 
-    def add(r, sign):
-        ov = 0
-        for c in cells(r):
-            n = occ.get(c, 0)
-            if sign > 0:
-                if n >= 1:
-                    ov += 1
-                occ[c] = n + 1
+    for r in refs:
+        update_geo(r)
+
+    conflicts: set[frozenset] = set()
+
+    def recompute_conflicts(r):
+        for o in refs:
+            if o == r:
+                continue
+            key = frozenset((r, o))
+            if parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1]):
+                conflicts.add(key)
             else:
-                if n >= 2:
-                    ov += 1
-                if n == 1:
-                    del occ[c]
-                else:
-                    occ[c] = n - 1
-        return ov
+                conflicts.discard(key)
+
+    for r in refs:
+        recompute_conflicts(r)
 
     def pin_xy(ref, pin):
         x, y, rot = pos[ref]
@@ -80,21 +96,20 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             ys.append(y)
         return (max(xs) - min(xs)) + (max(ys) - min(ys))
 
-    def bbox_area():
-        xs = [c[0] for c in occ]
-        ys = [c[1] for c in occ]
-        return (max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1)
+    def area():
+        x0 = min(g[2][0] for g in geo.values())
+        y0 = min(g[2][1] for g in geo.values())
+        x1 = max(g[2][2] for g in geo.values())
+        y1 = max(g[2][3] for g in geo.values())
+        return (x1 - x0 + 1) * (y1 - y0 + 1)
 
-    overlap = 0
-    for r in refs:
-        overlap += add(r, +1)
     net_len = [hpwl(i) for i in range(len(nets))]
 
     def total():
-        return sum(net_len) + OVERLAP_W * overlap + AREA_W * bbox_area()
+        return sum(net_len) + CONFLICT_W * len(conflicts) + AREA_W * area()
 
     cost = total()
-    n_iter = iterations or min(60000, 2500 * len(refs))
+    n_iter = iterations or min(50000, 2500 * len(refs))
     t0, t1 = 6.0, 0.03
     for it in range(n_iter):
         t = t0 * (t1 / t0) ** (it / n_iter)
@@ -103,23 +118,23 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             a, b = rng.sample(refs, 2)
             changed = [a, b]
             old = {r: list(pos[r]) for r in changed}
-            for r in changed:
-                overlap -= add(r, -1)
             pos[a][0], pos[b][0] = old[b][0], old[a][0]
             pos[a][1], pos[b][1] = old[b][1], old[a][1]
         else:
             r = rng.choice(refs)
             changed = [r]
             old = {r: list(pos[r])}
-            overlap -= add(r, -1)
             if move < 0.35:
                 pos[r][2] = rng.randrange(4)
             else:
                 span = max(1, int(3 * t / t0 * side / 4) + 1)
                 pos[r][0] += rng.randint(-span, span)
                 pos[r][1] += rng.randint(-span, span)
+        old_conf = set(conflicts)
         for r in changed:
-            overlap += add(r, +1)
+            update_geo(r)
+        for r in changed:
+            recompute_conflicts(r)
         touched = set()
         for r in changed:
             touched.update(nets_of[r])
@@ -132,44 +147,45 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             cost = new_cost
         else:
             for r in changed:
-                overlap -= add(r, -1)
-            for r in changed:
                 pos[r] = old[r]
-            for r in changed:
-                overlap += add(r, +1)
+                update_geo(r)
+            conflicts.clear()
+            conflicts.update(old_conf)
             for i, v in old_len.items():
                 net_len[i] = v
 
-    if overlap:
-        _legalize(refs, pos, parts, occ, add)
+    if conflicts:
+        _legalize(refs, pos, parts, geo, update_geo)
 
-    minx = min(c[0] for c in occ)
-    miny = min(c[1] for c in occ)
+    minx = min(math.floor(g[2][0] + 0.5) for g in geo.values())
+    miny = min(math.floor(g[2][1] + 0.5) for g in geo.values())
     return {r: (pos[r][0] - minx, pos[r][1] - miny, pos[r][2]) for r in refs}
 
 
-def _legalize(refs, pos, parts, occ, add):
-    """Move overlapping parts to the nearest free spot (spiral search)."""
+def _legalize(refs, pos, parts, geo, update_geo):
+    """Move colliding parts to the nearest collision-free spot (ring search)."""
+    def clashes(r, placed):
+        return any(parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1]) for o in placed)
+
+    placed = []
     for r in refs:
-        x, y, rot = pos[r]
-        mine = [(x + dx, y + dy) for dx, dy in parts[r].rot_keep[rot]]
-        if all(occ.get(c, 0) == 1 for c in mine):
+        if not clashes(r, placed):
+            placed.append(r)
             continue
-        add(r, -1)
-        best = None
-        for radius in range(1, 60):
-            for dx in range(-radius, radius + 1):
-                for dy in (-radius, radius) if abs(dx) != radius else range(-radius, radius + 1):
-                    for rr in range(4):
-                        cand = [(x + dx + cx, y + dy + cy) for cx, cy in parts[r].rot_keep[rr]]
-                        if all(c not in occ for c in cand):
-                            best = (x + dx, y + dy, rr)
-                            break
-                    if best:
+        x, y, _ = pos[r]
+        found = False
+        for radius in range(1, 80):
+            ring = [(dx, dy) for dx in range(-radius, radius + 1) for dy in range(-radius, radius + 1)
+                    if max(abs(dx), abs(dy)) == radius]
+            for dx, dy in ring:
+                for rr in range(4):
+                    pos[r] = [x + dx, y + dy, rr]
+                    update_geo(r)
+                    if not clashes(r, placed):
+                        found = True
                         break
-                if best:
+                if found:
                     break
-            if best:
+            if found:
                 break
-        pos[r] = list(best)
-        add(r, +1)
+        placed.append(r)

@@ -1,6 +1,7 @@
 """Top-level pipeline: try several placements x net orders x margins, keep the best."""
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass
 
@@ -24,11 +25,12 @@ def build_parts(netlist: Netlist, specs: dict[str, PartSpec],
                 placement: dict[str, tuple[int, int, int]], margin: int):
     parts = {r: PlacedPart(r, specs[r], x + margin, y + margin, rot)
              for r, (x, y, rot) in placement.items()}
-    cells = set()
+    maxx = maxy = 0.0
     for p in parts.values():
-        cells |= p.keepout()
-    W = max(c[0] for c in cells) + 1 + margin
-    H = max(c[1] for c in cells) + 1 + margin
+        x0, y0, x1, y1 = p.bounds()
+        maxx, maxy = max(maxx, x1), max(maxy, y1)
+    W = math.ceil(maxx - 0.5) + 1 + margin
+    H = math.ceil(maxy - 0.5) + 1 + margin
     return parts, W, H
 
 

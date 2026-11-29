@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from .layout import Conductor, Hole, Layout, PlacedPart
 from .netlist import Netlist
+from .parts import point_in_shape
 
 DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -24,6 +25,7 @@ TURN = 0.35
 NEAR_FOREIGN_PIN = 0.8  # taking a hole next to another net's unrouted pin
 LOW_LIBERTY = 4.0
 LAST_LIBERTY = 60.0
+JUMPER_OVER_BODY = 1.5   # per quarter-pitch sample over a body
 
 
 @dataclass
@@ -45,6 +47,7 @@ class Router:
         self.body = set()
         for pp in parts.values():
             self.body |= pp.body_cells()
+        self.shapes = [pp.shape() for pp in parts.values()]
         used = set(self.pin_hole.values())
         for node, h in self.pin_hole.items():
             self.owner[h] = self.pin_net.get(node, f"NC:{node[0]}.{node[1]}")
@@ -192,6 +195,28 @@ class Router:
         for h in path:
             self.owner[h] = net
 
+    def _over_bodies(self, a: Hole, b: Hole) -> float:
+        """Penalty for a top-side jumper passing over part bodies."""
+        n = max(abs(a[0] - b[0]), abs(a[1] - b[1])) * 4
+        pen = 0.0
+        for i in range(1, n):
+            t = i / n
+            pt = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            if any(point_in_shape(pt, sh, 0.0) for sh in self.shapes):
+                pen += JUMPER_OVER_BODY
+        for c in self.layout.conductors:  # don't stack jumpers along the same line
+            if c.kind != "jumper":
+                continue
+            (p0, p1) = c.path
+            for axis in (0, 1):
+                o = 1 - axis
+                if a[o] == b[o] == p0[o] == p1[o]:
+                    lo, hi = sorted((a[axis], b[axis]))
+                    lo2, hi2 = sorted((p0[axis], p1[axis]))
+                    if min(hi, hi2) > max(lo, lo2):
+                        pen += 20.0
+        return pen
+
     def _leg_reach_of(self, node) -> int:
         return self.reach(node) if node in self.leg_free else 0
 
@@ -248,6 +273,9 @@ class Router:
                     continue
                 ln = abs(ha[0] - ht[0]) + abs(ha[1] - ht[1])
                 cost = da + dt + 1.0 * ln + (0 if ha[0] == ht[0] or ha[1] == ht[1] else 2.0)
+                if best is not None and cost >= best[0]:
+                    continue
+                cost += self._over_bodies(ha, ht)
                 if best is None or cost < best[0]:
                     best = (cost, ha, sa, ht, stt)
         if best is None:

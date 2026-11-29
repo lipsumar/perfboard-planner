@@ -69,7 +69,8 @@ def infer_heuristic(comp: Component) -> PartSpec:
     part = (comp.part or "").strip()
     value = (comp.value or "").strip()
     text = f"{part} {value} {comp.description}".lower()
-    npins = max(len(comp.pins), 1)
+    numeric = [int(p) for p in comp.pins if p.isdigit()]
+    npins = max([len(comp.pins), 1] + numeric)
     spec = PartSpec(ref=comp.ref, pins=npins, source="heuristic")
     notes = []
 
@@ -177,7 +178,7 @@ def infer_heuristic(comp: Component) -> PartSpec:
 
     # Netlist pins that aren't plain 1..n (e.g. "A"/"K") are mapped by order.
     pads = [str(i + 1) for i in range(spec.pins)]
-    nonnum = [p for p in comp.pins if p not in pads]
+    nonnum = [p for p in comp.pins if not p.isdigit()]
     if nonnum:
         free = [p for p in pads if p not in comp.pins]
         for p, pad in zip(nonnum, free):

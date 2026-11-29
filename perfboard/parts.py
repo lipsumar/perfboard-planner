@@ -120,7 +120,7 @@ def footprint(spec: PartSpec) -> Footprint:
         cells = _cells_in_circle(s / 2, 0.0, r)
     elif p == "to92":
         pads = {"1": (0, 0), "2": (1, 0), "3": (2, 0)}
-        body = ("to92", 1.0, 0.0, 0.95)
+        body = ("to92", 1.0, 0.0, 0.95)   # drawn as a "D"; collides as its bounding rect
         cells = set()
     elif p == "to220":
         pads = {"1": (0, 0), "2": (1, 0), "3": (2, 0)}
@@ -191,3 +191,73 @@ def hole_name(x: int, y: int) -> str:
         n, r = divmod(n - 1, 26)
         col = chr(ord("A") + r) + col
     return f"{col}{y + 1}"
+
+
+# ---------------------------------------------------------------- collision
+
+BODY_TOUCH_TOL = 0.06   # grid units of overlap tolerated between bodies (they may touch)
+PAD_IN_BODY_SHRINK = 0.15
+
+
+def collision_shape(fp: Footprint) -> tuple:
+    b = fp.body
+    if b[0] == "to92":
+        cx, cy, r = b[1:]
+        return ("rect", cx - r, cy - 0.75, cx + r, cy + 0.35)
+    return b
+
+
+def world_shape(fp: Footprint, x: int, y: int, rot: int) -> tuple:
+    b = collision_shape(fp)
+    if b[0] == "circle":
+        cx, cy = _rot_f((b[1], b[2]), rot)
+        return ("circle", x + cx, y + cy, b[3])
+    x0, y0 = _rot_f((b[1], b[2]), rot)
+    x1, y1 = _rot_f((b[3], b[4]), rot)
+    return ("rect", x + min(x0, x1), y + min(y0, y1), x + max(x0, x1), y + max(y0, y1))
+
+
+def _rot_f(pt, rot):
+    x, y = pt
+    for _ in range(rot % 4):
+        x, y = -y, x
+    return x, y
+
+
+def shape_bounds(sh) -> tuple[float, float, float, float]:
+    if sh[0] == "circle":
+        _, cx, cy, r = sh
+        return cx - r, cy - r, cx + r, cy + r
+    return sh[1:]
+
+
+def shapes_overlap(a, b, tol: float = BODY_TOUCH_TOL) -> bool:
+    if a[0] == "circle" and b[0] == "circle":
+        return math.hypot(a[1] - b[1], a[2] - b[2]) < a[3] + b[3] - tol
+    if a[0] == "rect" and b[0] == "rect":
+        return (min(a[3], b[3]) - max(a[1], b[1]) > tol and
+                min(a[4], b[4]) - max(a[2], b[2]) > tol)
+    if a[0] == "circle":
+        a, b = b, a
+    _, x0, y0, x1, y1 = a
+    _, cx, cy, r = b
+    nx, ny = min(max(cx, x0), x1), min(max(cy, y0), y1)
+    return math.hypot(cx - nx, cy - ny) < r - tol
+
+
+def point_in_shape(pt, sh, shrink: float = PAD_IN_BODY_SHRINK) -> bool:
+    x, y = pt
+    if sh[0] == "circle":
+        return math.hypot(x - sh[1], y - sh[2]) <= sh[3] - shrink
+    return sh[1] + shrink <= x <= sh[3] - shrink and sh[2] + shrink <= y <= sh[4] - shrink
+
+
+def parts_conflict(shape_a, pads_a, shape_b, pads_b) -> bool:
+    """Two placed parts collide if bodies overlap, a lead goes through the other's
+    body, or two leads share a hole."""
+    if set(pads_a) & set(pads_b):
+        return True
+    if shapes_overlap(shape_a, shape_b):
+        return True
+    return (any(point_in_shape(p, shape_b) for p in pads_a) or
+            any(point_in_shape(p, shape_a) for p in pads_b))

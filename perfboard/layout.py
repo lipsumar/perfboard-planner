@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .netlist import Netlist
-from .parts import (PartSpec, footprint, hole_name, placed_body_cells, placed_keepout,
-                    placed_pads)
+from .parts import (PartSpec, footprint, hole_name, placed_body_cells, placed_pads,
+                    shape_bounds, world_shape)
 
 Hole = tuple[int, int]
 
@@ -27,8 +27,15 @@ class PlacedPart:
     def pads(self) -> dict[str, Hole]:
         return placed_pads(self.fp, self.x, self.y, self.rot)
 
-    def keepout(self) -> set[Hole]:
-        return placed_keepout(self.fp, self.x, self.y, self.rot)
+    def shape(self) -> tuple:
+        """Body collision shape in board grid coordinates."""
+        return world_shape(self.fp, self.x, self.y, self.rot)
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        x0, y0, x1, y1 = shape_bounds(self.shape())
+        pads = list(self.pads().values())
+        return (min([x0] + [p[0] for p in pads]), min([y0] + [p[1] for p in pads]),
+                max([x1] + [p[0] for p in pads]), max([y1] + [p[1] for p in pads]))
 
     def body_cells(self) -> set[Hole]:
         return placed_body_cells(self.fp, self.x, self.y, self.rot)

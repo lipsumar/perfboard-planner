@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .layout import Layout
 from .netlist import Netlist
-from .parts import hole_name
+from .parts import hole_name, parts_conflict
 
 
 class UnionFind:
@@ -70,7 +70,6 @@ def check(layout: Layout, netlist: Netlist) -> CheckResult:
 
     # --- placement rules -------------------------------------------------
     lead_owner: dict = {}
-    keep_owner: dict = {}
     body_cells: set = set()
     for ref, pp in layout.parts.items():
         for pad, h in pp.pads().items():
@@ -80,11 +79,14 @@ def check(layout: Layout, netlist: Netlist) -> CheckResult:
                 res.rule_errors.append(f"two leads in hole {hole_name(*h)}: "
                                        f"{lead_owner[h]} and {ref}.{pad}")
             lead_owner[h] = f"{ref}.{pad}"
-        for h in pp.keepout():
-            if h in keep_owner and keep_owner[h] != ref:
-                res.rule_errors.append(f"{ref} overlaps {keep_owner[h]} at {hole_name(*h)}")
-            keep_owner[h] = ref
         body_cells |= pp.body_cells()
+    refs = list(layout.parts)
+    for i, a in enumerate(refs):
+        pa = layout.parts[a]
+        for b in refs[i + 1:]:
+            pb = layout.parts[b]
+            if parts_conflict(pa.shape(), list(pa.pads().values()), pb.shape(), list(pb.pads().values())):
+                res.rule_errors.append(f"{a} and {b} collide (bodies overlap or a lead goes through a body)")
 
     # --- conductor rules --------------------------------------------------
     pin_holes = layout.pin_holes(netlist)
