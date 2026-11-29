@@ -1,16 +1,16 @@
 {
- "width": 11,
- "height": 10,
+ "width": 9,
+ "height": 13,
  "parts": [
   {
    "ref": "Q1",
-   "x": 4,
-   "y": 3,
-   "rot": 90,
+   "x": 3,
+   "y": 6,
+   "rot": 0,
    "pads": {
-    "1": "E4",
-    "2": "E5",
-    "3": "E6"
+    "1": "D7",
+    "2": "E7",
+    "3": "F7"
    },
    "spec": {
     "ref": "Q1",
@@ -18,6 +18,7 @@
     "package": "to92",
     "pins": 3,
     "span": 4,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 2,
@@ -40,19 +41,24 @@
   },
   {
    "ref": "R1",
-   "x": 9,
-   "y": 4,
-   "rot": 180,
+   "x": 2,
+   "y": 7,
+   "rot": 0,
    "pads": {
-    "1": "J5",
-    "2": "F5"
+    "1": "C8",
+    "2": "F8"
    },
    "spec": {
     "ref": "R1",
     "kind": "resistor",
     "package": "axial",
     "pins": 2,
-    "span": 4,
+    "span": 3,
+    "span_options": [
+     4,
+     3,
+     1
+    ],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 4,
@@ -62,7 +68,7 @@
     "pin_labels": {},
     "pin_map": {},
     "custom_pins": {},
-    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
     "source": "heuristic",
     "confidence": "high",
     "confirmed": false,
@@ -71,19 +77,24 @@
   },
   {
    "ref": "R2",
-   "x": 3,
+   "x": 2,
    "y": 3,
-   "rot": 90,
+   "rot": 0,
    "pads": {
-    "1": "D4",
-    "2": "D8"
+    "1": "C4",
+    "2": "F4"
    },
    "spec": {
     "ref": "R2",
     "kind": "resistor",
     "package": "axial",
     "pins": 2,
-    "span": 4,
+    "span": 3,
+    "span_options": [
+     4,
+     3,
+     1
+    ],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 4,
@@ -93,7 +104,7 @@
     "pin_labels": {},
     "pin_map": {},
     "custom_pins": {},
-    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
     "source": "heuristic",
     "confidence": "high",
     "confirmed": false,
@@ -102,19 +113,24 @@
   },
   {
    "ref": "R3",
-   "x": 9,
-   "y": 3,
-   "rot": 180,
+   "x": 1,
+   "y": 11,
+   "rot": 270,
    "pads": {
-    "1": "J4",
-    "2": "F4"
+    "1": "B12",
+    "2": "B9"
    },
    "spec": {
     "ref": "R3",
     "kind": "resistor",
     "package": "axial",
     "pins": 2,
-    "span": 4,
+    "span": 3,
+    "span_options": [
+     4,
+     3,
+     1
+    ],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 4,
@@ -124,7 +140,7 @@
     "pin_labels": {},
     "pin_map": {},
     "custom_pins": {},
-    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
     "source": "heuristic",
     "confidence": "high",
     "confirmed": false,
@@ -133,29 +149,34 @@
   },
   {
    "ref": "R4",
-   "x": 5,
-   "y": 8,
-   "rot": 180,
+   "x": 6,
+   "y": 5,
+   "rot": 270,
    "pads": {
-    "1": "F9",
-    "2": "B9"
+    "1": "G6",
+    "2": "G5"
    },
    "spec": {
     "ref": "R4",
     "kind": "resistor",
     "package": "axial",
     "pins": 2,
-    "span": 4,
+    "span": 1,
+    "span_options": [
+     4,
+     3,
+     1
+    ],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 4,
     "reach_per_pin": {},
-    "height": 1,
+    "height": 3,
     "polarized": false,
     "pin_labels": {},
     "pin_map": {},
     "custom_pins": {},
-    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "notes": "1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright",
     "source": "heuristic",
     "confidence": "high",
     "confirmed": false,
@@ -165,11 +186,11 @@
   {
    "ref": "C1",
    "x": 2,
-   "y": 5,
+   "y": 2,
    "rot": 180,
    "pads": {
-    "1": "C6",
-    "2": "B6"
+    "1": "C3",
+    "2": "B3"
    },
    "spec": {
     "ref": "C1",
@@ -177,6 +198,7 @@
     "package": "radial",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 5.0,
     "reach": 3,
@@ -198,12 +220,12 @@
   },
   {
    "ref": "C2",
-   "x": 4,
-   "y": 2,
-   "rot": 0,
+   "x": 3,
+   "y": 8,
+   "rot": 90,
    "pads": {
-    "1": "E3",
-    "2": "F3"
+    "1": "D9",
+    "2": "D10"
    },
    "spec": {
     "ref": "C2",
@@ -211,6 +233,7 @@
     "package": "radial",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 5.0,
     "reach": 3,
@@ -232,12 +255,12 @@
   },
   {
    "ref": "C3",
-   "x": 5,
+   "x": 6,
    "y": 7,
-   "rot": 270,
+   "rot": 90,
    "pads": {
-    "1": "F8",
-    "2": "F7"
+    "1": "G8",
+    "2": "G9"
    },
    "spec": {
     "ref": "C3",
@@ -245,6 +268,7 @@
     "package": "radial",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 6.3,
     "reach": 3,
@@ -266,12 +290,12 @@
   },
   {
    "ref": "J1",
-   "x": 1,
-   "y": 7,
+   "x": 3,
+   "y": 2,
    "rot": 0,
    "pads": {
-    "1": "B8",
-    "2": "C8"
+    "1": "D3",
+    "2": "E3"
    },
    "spec": {
     "ref": "J1",
@@ -279,6 +303,7 @@
     "package": "sip",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 0,
@@ -297,12 +322,12 @@
   },
   {
    "ref": "J2",
-   "x": 6,
-   "y": 2,
+   "x": 2,
+   "y": 10,
    "rot": 0,
    "pads": {
-    "1": "G3",
-    "2": "H3"
+    "1": "C11",
+    "2": "D11"
    },
    "spec": {
     "ref": "J2",
@@ -310,6 +335,7 @@
     "package": "sip",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 0,
@@ -328,12 +354,12 @@
   },
   {
    "ref": "J3",
-   "x": 8,
-   "y": 5,
-   "rot": 180,
+   "x": 2,
+   "y": 11,
+   "rot": 0,
    "pads": {
-    "1": "I6",
-    "2": "H6"
+    "1": "C12",
+    "2": "D12"
    },
    "spec": {
     "ref": "J3",
@@ -341,6 +367,7 @@
     "package": "sip",
     "pins": 2,
     "span": 1,
+    "span_options": [],
     "row_spacing": 3,
     "body_mm": 0.0,
     "reach": 0,
@@ -360,25 +387,339 @@
  ],
  "conductors": [
   {
+   "kind": "bridge",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     2,
+     11
+    ],
+    [
+     1,
+     11
+    ]
+   ],
+   "holes": [
+    "C12",
+    "B12"
+   ]
+  },
+  {
    "kind": "leg",
-   "net": "OUT",
+   "net": "VCC",
    "pin": [
-    "C2",
+    "R1",
+    "1"
+   ],
+   "path": [
+    [
+     2,
+     7
+    ],
+    [
+     1,
+     7
+    ],
+    [
+     0,
+     7
+    ],
+    [
+     0,
+     8
+    ],
+    [
+     0,
+     9
+    ]
+   ],
+   "holes": [
+    "C8",
+    "B8",
+    "A8",
+    "A9",
+    "A10"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "VCC",
+   "pin": [
+    "R3",
+    "1"
+   ],
+   "path": [
+    [
+     1,
+     11
+    ],
+    [
+     0,
+     11
+    ],
+    [
+     0,
+     10
+    ],
+    [
+     0,
+     9
+    ]
+   ],
+   "holes": [
+    "B12",
+    "A12",
+    "A11",
+    "A10"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     3,
+     11
+    ],
+    [
+     3,
+     10
+    ]
+   ],
+   "holes": [
+    "D12",
+    "D11"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "C3",
     "2"
    ],
+   "path": [
+    [
+     6,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     6,
+     10
+    ],
+    [
+     5,
+     10
+    ]
+   ],
+   "holes": [
+    "G9",
+    "G10",
+    "G11",
+    "F11"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     5,
+     10
+    ],
+    [
+     4,
+     10
+    ]
+   ],
+   "holes": [
+    "F11",
+    "E11"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     4,
+     10
+    ],
+    [
+     3,
+     10
+    ]
+   ],
+   "holes": [
+    "E11",
+    "D11"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "R4",
+    "2"
+   ],
+   "path": [
+    [
+     6,
+     4
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     7,
+     5
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     7,
+     7
+    ]
+   ],
+   "holes": [
+    "G5",
+    "H5",
+    "H6",
+    "H7",
+    "H8"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     7,
+     7
+    ],
+    [
+     7,
+     8
+    ]
+   ],
+   "holes": [
+    "H8",
+    "H9"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     7,
+     8
+    ],
+    [
+     6,
+     8
+    ]
+   ],
+   "holes": [
+    "H9",
+    "G9"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "R2",
+    "2"
+   ],
+   "path": [
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     3
+    ],
+    [
+     6,
+     4
+    ]
+   ],
+   "holes": [
+    "F4",
+    "G4",
+    "G5"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   "holes": [
+    "E3",
+    "F3"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "GND",
+   "pin": null,
    "path": [
     [
      5,
      2
     ],
     [
-     6,
-     2
+     5,
+     3
     ]
    ],
    "holes": [
     "F3",
-    "G3"
+    "F4"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "IN",
+   "pin": null,
+   "path": [
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   "holes": [
+    "D3",
+    "D2"
    ]
   },
   {
@@ -391,168 +732,26 @@
    "path": [
     [
      1,
-     5
-    ],
-    [
-     1,
-     6
-    ],
-    [
-     1,
-     7
-    ]
-   ],
-   "holes": [
-    "B6",
-    "B7",
-    "B8"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "COLL",
-   "pin": [
-    "Q1",
-    "1"
-   ],
-   "path": [
-    [
-     4,
-     3
-    ],
-    [
-     4,
      2
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
     ]
    ],
    "holes": [
-    "E4",
-    "E3"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "COLL",
-   "pin": [
-    "R3",
-    "2"
-   ],
-   "path": [
-    [
-     5,
-     3
-    ],
-    [
-     4,
-     3
-    ]
-   ],
-   "holes": [
-    "F4",
-    "E4"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "VCC",
-   "pin": [
-    "R1",
-    "1"
-   ],
-   "path": [
-    [
-     9,
-     4
-    ],
-    [
-     9,
-     5
-    ],
-    [
-     8,
-     5
-    ]
-   ],
-   "holes": [
-    "J5",
-    "J6",
-    "I6"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "VCC",
-   "pin": [
-    "R3",
-    "1"
-   ],
-   "path": [
-    [
-     9,
-     3
-    ],
-    [
-     9,
-     4
-    ]
-   ],
-   "holes": [
-    "J4",
-    "J5"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "EMIT",
-   "pin": [
-    "C3",
-    "1"
-   ],
-   "path": [
-    [
-     5,
-     7
-    ],
-    [
-     4,
-     7
-    ],
-    [
-     4,
-     6
-    ],
-    [
-     4,
-     5
-    ]
-   ],
-   "holes": [
-    "F8",
-    "E8",
-    "E7",
-    "E6"
-   ]
-  },
-  {
-   "kind": "leg",
-   "net": "EMIT",
-   "pin": [
-    "R4",
-    "1"
-   ],
-   "path": [
-    [
-     5,
-     8
-    ],
-    [
-     5,
-     7
-    ]
-   ],
-   "holes": [
-    "F9",
-    "F8"
+    "B3",
+    "B2",
+    "C2",
+    "D2"
    ]
   },
   {
@@ -564,27 +763,17 @@
    ],
    "path": [
     [
-     3,
+     2,
      3
     ],
     [
-     3,
-     4
-    ],
-    [
-     3,
-     5
-    ],
-    [
      2,
-     5
+     2
     ]
    ],
    "holes": [
-    "D4",
-    "D5",
-    "D6",
-    "C6"
+    "C4",
+    "C3"
    ]
   },
   {
@@ -594,6 +783,30 @@
     "Q1",
     "2"
    ],
+   "path": [
+    [
+     4,
+     6
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "holes": [
+    "E7",
+    "E6",
+    "E5"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "BASE",
+   "pin": null,
    "path": [
     [
      4,
@@ -613,126 +826,177 @@
    "kind": "leg",
    "net": "BASE",
    "pin": [
+    "C1",
+    "1"
+   ],
+   "path": [
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     4
+    ]
+   ],
+   "holes": [
+    "C3",
+    "C4",
+    "C5",
+    "D5"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "BASE",
+   "pin": [
     "R1",
     "2"
    ],
    "path": [
     [
      5,
-     4
+     7
     ],
     [
      4,
-     4
+     7
+    ],
+    [
+     4,
+     6
     ]
    ],
    "holes": [
-    "F5",
-    "E5"
+    "F8",
+    "E8",
+    "E7"
    ]
   },
   {
    "kind": "leg",
-   "net": "GND",
+   "net": "COLL",
    "pin": [
-    "R4",
-    "2"
+    "C2",
+    "1"
    ],
    "path": [
+    [
+     3,
+     8
+    ],
+    [
+     2,
+     8
+    ],
     [
      1,
      8
-    ],
-    [
-     2,
-     8
-    ],
-    [
-     2,
-     7
     ]
    ],
    "holes": [
-    "B9",
+    "D9",
     "C9",
-    "C8"
+    "B9"
    ]
   },
   {
    "kind": "leg",
-   "net": "GND",
+   "net": "COLL",
    "pin": [
-    "R2",
-    "2"
+    "Q1",
+    "1"
    ],
    "path": [
+    [
+     3,
+     6
+    ],
     [
      3,
      7
     ],
     [
-     2,
-     7
+     3,
+     8
     ]
    ],
    "holes": [
+    "D7",
     "D8",
-    "C8"
+    "D9"
    ]
   },
   {
    "kind": "leg",
-   "net": "GND",
+   "net": "EMIT",
+   "pin": [
+    "R4",
+    "1"
+   ],
+   "path": [
+    [
+     6,
+     5
+    ],
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     6
+    ]
+   ],
+   "holes": [
+    "G6",
+    "F6",
+    "F7"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "EMIT",
    "pin": [
     "C3",
-    "2"
+    "1"
    ],
    "path": [
-    [
-     5,
-     6
-    ],
-    [
-     6,
-     6
-    ],
     [
      6,
      7
     ],
     [
      6,
-     8
-    ]
-   ],
-   "holes": [
-    "F7",
-    "G7",
-    "G8",
-    "G9"
-   ]
-  },
-  {
-   "kind": "wire",
-   "net": "GND",
-   "pin": null,
-   "path": [
-    [
-     6,
-     8
-    ],
-    [
-     6,
-     9
+     6
     ],
     [
      5,
-     9
-    ],
-    [
-     4,
-     9
-    ],
+     6
+    ]
+   ],
+   "holes": [
+    "G8",
+    "G7",
+    "F7"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "OUT",
+   "pin": [
+    "C2",
+    "2"
+   ],
+   "path": [
     [
      3,
      9
@@ -743,96 +1007,25 @@
     ],
     [
      2,
-     8
+     10
     ]
    ],
    "holes": [
-    "G9",
-    "G10",
-    "F10",
-    "E10",
     "D10",
     "C10",
-    "C9"
-   ]
-  },
-  {
-   "kind": "bridge",
-   "net": "GND",
-   "pin": null,
-   "path": [
-    [
-     7,
-     5
-    ],
-    [
-     7,
-     6
-    ]
-   ],
-   "holes": [
-    "H6",
-    "H7"
-   ]
-  },
-  {
-   "kind": "bridge",
-   "net": "GND",
-   "pin": null,
-   "path": [
-    [
-     7,
-     6
-    ],
-    [
-     6,
-     6
-    ]
-   ],
-   "holes": [
-    "H7",
-    "G7"
-   ]
-  },
-  {
-   "kind": "wire",
-   "net": "GND",
-   "pin": null,
-   "path": [
-    [
-     7,
-     2
-    ],
-    [
-     7,
-     3
-    ],
-    [
-     7,
-     4
-    ],
-    [
-     7,
-     5
-    ]
-   ],
-   "holes": [
-    "H3",
-    "H4",
-    "H5",
-    "H6"
+    "C11"
    ]
   }
  ],
  "unrouted": [],
  "stats": {
-  "board": "11 x 10 holes (27.9 x 25.4 mm)",
-  "width": 11,
-  "height": 10,
-  "leg_bends": 14,
-  "solder_bridges": 2,
-  "bare_wires": 2,
-  "bare_wire_length": 9,
+  "board": "9 x 13 holes (22.9 x 33.0 mm)",
+  "width": 9,
+  "height": 13,
+  "leg_bends": 15,
+  "solder_bridges": 10,
+  "bare_wires": 0,
+  "bare_wire_length": 0,
   "jumpers": 0,
   "jumper_length": 0
  },

@@ -97,7 +97,7 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
     def adj(changed):
         """Adjacency score of every pad pair that involves a part in `changed`."""
         tot = 0.0
-        for r in changed:
+        for r in sorted(changed):   # fixed order: float sums must not depend on set hashing
             for (x, y), net in zip(geo[r][1], pad_keys[r]):
                 for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                     for o, onet in occ.get(q, ()):
