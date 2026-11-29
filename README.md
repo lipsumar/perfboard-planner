@@ -94,9 +94,19 @@ To regenerate them all: `scripts/render_examples.sh`.
 
 ### Viewing the output
 
-Open `examples/out/astable_555/index.html` in any browser. It's a single self-contained file. On a
-remote box, serve it with `.venv/bin/python -m http.server -d examples/out 8000` and browse to
-`http://<host>:8000/astable_555/`. The SVGs (`top.svg`, `bottom.svg`) open on their own too.
+**On GitHub:** the SVG views and the Markdown build guide render directly. For example, the 555 astable:
+
+| Top (component side) | Bottom (copper side, mirrored) |
+|---|---|
+| ![555 top view](examples/out/astable_555/top.svg) | ![555 bottom view](examples/out/astable_555/bottom.svg) |
+
+Build guide: [`examples/out/astable_555/build_guide.md`](examples/out/astable_555/build_guide.md).
+Each example folder has `top.svg`, `bottom.svg`, `build_guide.md`, `index.html` and `layout.json`.
+
+**Full HTML page** (both views, parts table, check report, and a build guide with a snapshot per step):
+GitHub shows HTML files as source, so download `examples/out/<name>/index.html` (or clone the repo)
+and open it in any browser. It's a single self-contained file. On a remote box, serve it with
+`.venv/bin/python -m http.server -d examples/out 8000` and browse to `http://<host>:8000/astable_555/`.
 
 ## Tests
 
