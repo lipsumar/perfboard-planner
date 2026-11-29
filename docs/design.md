@@ -289,7 +289,30 @@ planning logic. The API is described in [`ui.md`](ui.md).
   rotation and (for axial parts with options) span. Runs pass `--constraints` (or
   `--no-constraints`) explicitly, and exit code 4 is a job state of its own (`constraints`).
 
-## 6. Open questions (with the defaults used; please correct)
+## 6. Manual editor
+
+`/editor` (`perfboard/ui/static/editor*.{html,css,js}`, details in [`editor.md`](editor.md)) is
+a browser page for placing parts and making every connection by hand. It is served by the same
+server and uses the same project files.
+
+* **Physics in the browser**: `editor-model.js` is a DOM-free port of the footprint geometry,
+  collision shapes and the checker (rules, union-find connectivity, splits, shorts, warnings).
+  On top of it come the editor's own refusals (placement, each conductor, no new short), the
+  ratsnest (an MST per net, where pins that are already joined cost 0, so “done” edges come
+  first and exactly `groups - 1` stay open) and the valid-target search for each tool. Feedback
+  is instant, with no server round trip.
+* **Two implementations, one truth**: `tests/test_editor.py` compares the JS and Python models
+  on footprints, on every example layout and on 360 mutated ones (same verdict, same rule
+  messages). On save, the server runs the Python checker on the file again (against the netlist
+  reduced to the placed parts) and the page shows both verdicts.
+* **Format**: the planner's `layout.json` plus `editor` (unplaced refs) and `check` keys, so
+  `perfboard check` and `layout_from_dict` read it. The planner's output loads in the editor.
+  The parts file wins over the specs stored in a layout, apart from the span the layout chose.
+* **SVG** for the drawing: small boards, crisp zoom with the viewBox, testable DOM. The page
+  is plain ES modules with no build step and stays under the app's strict CSP (styles through
+  the CSSOM, never `style=` attributes).
+
+## 7. Open questions (with the defaults used; please correct)
 
 1. **Where do jumpers go?** Default: insulated jumpers on the **top** side, through free
    holes. Alternative: lap-soldered on the back.
@@ -304,7 +327,7 @@ planning logic. The API is described in [`ui.md`](ui.md).
    footprint pad order (for example BC547: 1=C, 2=B, 3=E; DIP counter-clockwise from pin 1).
    Parts with odd pinouts need a `pins` override in `parts.json`.
 
-## 7. Known limitations
+## 8. Known limitations
 
 * The search is heuristic (negotiated routing + hill climbing), not optimal. On the samples, the
   555 still needs 1 jumper at the default effort, and boards are often a little larger than a
@@ -321,5 +344,6 @@ planning logic. The API is described in [`ui.md`](ui.md).
   checks conflicts on save, not while you click.
 * The Claude backend is implemented and tested against a mocked client only. There was no API
   key on the development machine.
-* The web UI was tested through its API and by driving the page in jsdom. It has not been seen
-  in a real browser on the development machine, which has no browser and no fonts.
+* The planner's web UI was tested through its API and by driving the page in jsdom. The manual
+  editor is tested in headless Chromium (Playwright, installed project-locally) but not yet in
+  Safari or Firefox.

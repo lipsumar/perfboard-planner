@@ -82,6 +82,36 @@ The server listens on 127.0.0.1 only, unless you pass `--host`. Uploaded files a
 never executed, and the API key never appears in a page or a log. The JSON API the page uses is
 described in [`docs/ui.md`](docs/ui.md).
 
+## Manual editor (first version)
+
+Prefer to lay the board out yourself? `perfboard ui` also serves an **interactive editor**
+(**Manual editor →** in the header, or `http://127.0.0.1:8765/editor`). You place the parts and
+make every connection with the mouse, and it enforces the same physical rules as the planner,
+live and in the browser:
+
+* a parts palette, ghost placement snapped to the grid (`R` rotate, `S` lead span), then move,
+  rotate and delete;
+* a **ratsnest** (a thin line per connection still to make, green once made) with the net
+  highlighted on hover;
+* four tools: **bend leg** (the holes within the leg's reach light up), **solder bridge**,
+  **bare wire**, **jumper** (top side, straight, never over a body). Anything that would short
+  two nets, exceed a reach, overlap a part... is refused with the reason;
+* top view and mirrored bottom view, undo/redo, zoom/pan, live status ("12/15 connections, 0
+  shorts"), and a clickable list of problems;
+* saving to `<name>.layout.json`, the planner's own format (re-checked by the Python checker on
+  save, and `perfboard check` works on it). It can also load the planner's automatic result, so
+  you can continue by hand, and download or upload a layout.
+
+| Leg targets on a transistor (bottom view) | A short refused |
+|---|---|
+| ![Leg targets](docs/img/editor_leg_targets.png) | ![Short refused](docs/img/editor_short_refused.png) |
+| **Ratsnest and net highlight (top view)** | **An automatic result loaded in the editor** |
+| ![Ratsnest](docs/img/editor_ratsnest_top.png) | ![Automatic result](docs/img/editor_auto_result.png) |
+
+On a Mac it is the same command as the web UI: `python3 -m perfboard ui --open`, then
+**Manual editor →**. Details, file format, architecture and the browser tests are in
+[`docs/editor.md`](docs/editor.md).
+
 ## Usage
 
 ```bash
@@ -446,6 +476,13 @@ the page's JS logic tests with `node`, if node is installed. If jsdom is availab
 (`PERFBOARD_JSDOM=<node_modules folder>`), it also drives the real page through the whole
 workflow (`tests/js/ui_dom_check.mjs`).
 
+The manual editor's physics is JavaScript (`editor-model.js`). `tests/test_editor.py` checks that it
+agrees with the Python model: footprints, and the checker's verdict on every example layout plus 360
+mutated ones. It also tests the editor API and a layout built click by click with the editor's rules.
+`tests/test_editor_e2e.py` drives the editor in headless Chromium with Playwright. It is skipped
+unless Playwright is installed project-locally (`scripts/setup_browser.sh`, see
+[`docs/editor.md`](docs/editor.md#browser-tests-playwright)).
+
 ## Layout of the code
 
 ```
@@ -461,5 +498,7 @@ scripts/bench.py         benchmark table over all examples
 perfboard/guide.py       build steps;  perfboard/render.py  SVG + HTML
 perfboard/cli.py         `python -m perfboard ...`
 perfboard/ui/            `perfboard ui`: server.py (HTTP + JSON API), workspace.py (projects,
-                         parts edits, results), jobs.py (layout runs), static/ (the page)
+                         parts edits, results), jobs.py (layout runs), static/ (the page;
+                         editor.* + editor-model.js: the manual editor)
+tests/e2e/               Playwright scripts for the editor (browser tests, screenshots)
 ```

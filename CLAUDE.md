@@ -34,3 +34,12 @@
   not rotated. Exit 4 = conflict or unroutable pins. No constraints file => byte-identical results
   (keep it so: the no-constraint path must not consume RNG differently). Page test: `PERFBOARD_JSDOM=<node_modules>`
   enables tests/js/ui_dom_check.mjs (jsdom isn't a project dependency).
+- Manual editor (`/editor`, docs/editor.md, design §6): `perfboard/ui/static/editor*.{html,css,js}`;
+  physics in `editor-model.js` (DOM-free port of parts/checker); keep it in sync with the Python
+  model: `tests/test_editor.py` compares both (footprints, checker verdicts on examples + mutations).
+  Saves the planner's layout.json (+ `editor`, `check` keys) as `<name>.layout.json`. No style=
+  attributes (CSP): use the CSSOM. SVG classes are prefixed `s-` (HTML `.ref` etc. collided).
+- Browser tests: `scripts/setup_browser.sh` installs Playwright + chromium-headless-shell into
+  git-ignored `tools/playwright/` (missing system libs/fonts extracted from .debs into a sysroot, no
+  root); `source tools/pw-env.sh`. `tests/test_editor_e2e.py` skips when absent. Screenshots:
+  `scripts/editor_screenshots.py` -> docs/img/editor_*.png (Read them to check the visuals).
