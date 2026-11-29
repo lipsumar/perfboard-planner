@@ -11,6 +11,24 @@ const out = cases.map((c) => {
     const g = M.geom({ ref: c.spec.ref, spec: c.spec, x: 0, y: 0, rot: c.rot });
     return { pads: g.pads, shape: g.shape, cells: g.cells.map(M.key).sort() };
   }
+  if (c.kind === "build") {
+    // what the editor does on each click: check the rule, then apply. Returns each refusal.
+    const st = { width: c.width, height: c.height, parts: {}, conductors: [] };
+    const refusals = c.ops.map((op) => {
+      if (op.op === "place") {
+        const pp = { ref: op.ref, spec: { ...c.specs[op.ref], ...(op.span ? { span: op.span } : {}) }, x: op.x, y: op.y, rot: op.rot || 0 };
+        const why = M.placementProblem(st, pp);
+        if (!why) st.parts[op.ref] = pp;
+        return why;
+      }
+      const cond = { kind: op.op, path: op.path, pin: op.pin || null, net: "" };
+      const why = M.conductorProblem(st, c.netlist, cond);
+      if (!why) st.conductors.push(cond);
+      return why;
+    });
+    const r = M.check(st, c.netlist);
+    return { refusals, ok: r.ok, complete: r.complete, json: M.toLayoutJSON(st, c.netlist), rats: M.ratsnest(st, c.netlist) };
+  }
   const st = M.fromLayoutJSON(c.layout, c.netlist);
   const r = M.check(st, c.netlist);
   return {

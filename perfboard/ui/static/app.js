@@ -149,6 +149,9 @@ function renderHeader() {
   const chip = $("project-chip");
   chip.hidden = !S.project;
   if (S.project) chip.textContent = `${S.project.name} · ${S.project.parts} parts, ${S.project.nets} nets`;
+  const ed = $("editor-link");
+  ed.hidden = !S.project;
+  if (S.project) ed.href = `editor.html#p=${encodeURIComponent(S.project.id)}`;
 }
 
 async function setProject(p, tab = "parts") {

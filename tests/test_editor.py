@@ -152,3 +152,88 @@ def test_examples_load_fully_connected_in_the_editor():
         lay = layout_from_dict(j["json"])
         assert check(lay, nl).ok, name
         assert j["json"]["stats"] == {k: v for k, v in d["stats"].items() if k in j["json"]["stats"]}, name
+
+
+def _specs(name):
+    from perfboard.infer import HeuristicInferrer, resolve_parts
+    import tempfile
+    nl = load_netlist(EXAMPLES / f"{name}.net")
+    with tempfile.TemporaryDirectory() as d:
+        parts = Path(d) / "p.json"
+        shutil.copy(EXAMPLES / f"{name}.parts.json", parts)
+        specs, _ = resolve_parts(nl, parts, HeuristicInferrer())
+    return nl, {r: s.to_dict() for r, s in specs.items()}
+
+
+def test_layout_built_with_the_editor_rules_passes_the_python_checker():
+    """The editor's click-by-click rules (placement, each conductor, no new short) on the
+    led_resistor board; refusals are the expected ones, the result passes the Python checker."""
+    nl, specs = _specs("led_resistor")
+    ops = [
+        {"op": "place", "ref": "J1", "x": 1, "y": 1},
+        {"op": "place", "ref": "R1", "x": 1, "y": 4},
+        {"op": "place", "ref": "D1", "x": 3, "y": 4},                       # on R1: refused
+        {"op": "place", "ref": "D1", "x": 6, "y": 6},
+        {"op": "leg", "path": [[1, 4], [1, 3], [1, 2], [1, 1]], "pin": ["R1", "1"]},
+        {"op": "leg", "path": [[7, 6], [7, 5], [7, 4], [6, 4], [5, 4]], "pin": ["D1", "2"]},  # reach 3: refused
+        {"op": "leg", "path": [[7, 6], [7, 5], [7, 4], [6, 4]], "pin": ["D1", "2"]},
+        {"op": "leg", "path": [[7, 6], [7, 7]], "pin": ["D1", "2"]},          # second bend: refused
+        {"op": "bridge", "path": [[5, 4], [6, 4]]},
+        {"op": "bridge", "path": [[1, 1], [2, 1]]},                          # VCC-GND short: refused
+        {"op": "wire", "path": [[6, 6], [6, 7], [7, 7], [8, 7]]},
+        {"op": "jumper", "path": [[4, 7], [4, 2]]},                          # over R1: refused
+        {"op": "jumper", "path": [[8, 7], [8, 1]]},
+        {"op": "wire", "path": [[8, 1], [7, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1]]},
+    ]
+    [r] = run_js([{"kind": "build", "netlist": nl.to_dict(), "specs": specs, "width": 10, "height": 8,
+                   "ops": ops}])
+    refused = [i for i, why in enumerate(r["refusals"]) if why]
+    assert refused == [2, 5, 7, 9, 11], r["refusals"]
+    assert "collide with R1" in r["refusals"][2]
+    assert "too long" in r["refusals"][5]
+    assert "already bent" in r["refusals"][7]
+    assert r["refusals"][9].startswith("short:") and "GND" in r["refusals"][9] and "VCC" in r["refusals"][9]
+    assert "R1" in r["refusals"][11]
+    assert r["ok"] and r["complete"] and r["rats"]["done"] == r["rats"]["total"] == 3
+    lay = layout_from_dict(r["json"])
+    assert check(lay, nl).ok
+    assert {c.kind for c in lay.conductors} == {"leg", "bridge", "wire", "jumper"}
+
+
+def test_editor_api(tmp_path):
+    import threading
+    from test_ui import call
+    from perfboard.ui.server import make_server
+    srv = make_server(tmp_path / "ws", port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        st, p, _ = call(srv, "POST", "/api/projects", {"example": "led_resistor"})
+        pid = p["id"]
+        st, d, _ = call(srv, "GET", f"/api/projects/{pid}/editor")
+        assert st == 200 and d["layout"] is None and not d["has_result"]
+        assert set(d["specs"]) == {"J1", "R1", "D1"} and d["specs"]["R1"]["reach"] == 4
+        assert d["netlist"]["nets"][0] == {"name": "VCC", "nodes": [["J1", "1"], ["R1", "1"]]}
+        # the editor page and its scripts are served, under the app's CSP
+        for f in ("editor", "editor.html", "editor.js", "editor-model.js", "editor.css"):
+            st, body, r = call(srv, "GET", "/" + f)
+            assert st == 200 and "script-src 'self'" in r.getheader("Content-Security-Policy"), f
+        # a partial layout (one part placed) saves, and the Python check covers what's placed
+        lay = json.loads((EXAMPLES / "out/led_resistor/layout.json").read_text())
+        part = dict(lay, parts=[p for p in lay["parts"] if p["ref"] == "J1"], conductors=[])
+        st, r, _ = call(srv, "PUT", f"/api/projects/{pid}/editor/layout", {"layout": part})
+        assert st == 200 and r["ok"] and not r["complete"] and r["unplaced"] == ["D1", "R1"]
+        # the full one is complete; it is reloaded by GET editor, and downloadable
+        st, r, _ = call(srv, "PUT", f"/api/projects/{pid}/editor/layout", {"layout": lay})
+        assert st == 200 and r["complete"] and r["saved"] == "led_resistor.layout.json"
+        st, d, _ = call(srv, "GET", f"/api/projects/{pid}/editor")
+        assert d["layout"]["check"]["ok"] and len(d["layout"]["conductors"]) == len(lay["conductors"])
+        st, body, _ = call(srv, "GET", f"/api/projects/{pid}/source/layout")
+        assert st == 200 and json.loads(body)["width"] == lay["width"]
+        # bad input
+        for bad in ({"layout": {"width": 5}}, {"layout": dict(lay, parts=[dict(lay["parts"][0], ref="X9")])},
+                    {"layout": dict(lay, width=0)}, {}):
+            st, r, _ = call(srv, "PUT", f"/api/projects/{pid}/editor/layout", bad)
+            assert st == 400, (bad, r)
+    finally:
+        srv.shutdown()
+        srv.server_close()
