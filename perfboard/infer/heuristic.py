@@ -140,7 +140,8 @@ def infer_heuristic(comp: Component) -> PartSpec:
     elif prefix in ("U", "IC", "VR") and npins <= 3 and (_TO220.match(value) or _TO220.match(part)
                                                           or _REGULATOR.search(text)):
         spec.kind, spec.package, spec.pins, spec.reach, spec.height = "regulator", "to220", 3, 1, 4
-        spec.pin_labels = {"1": "IN", "2": "GND", "3": "OUT"} if re.search(r"78\d\d", text) else {}
+        spec.pin_labels = ({"1": "IN", "2": "GND", "3": "OUT"} if re.search(r"78\d\d", text)
+                           else {"1": "ADJ", "2": "OUT", "3": "IN"} if re.search(r"lm317", text) else {})
         spec.confidence = "high" if spec.pin_labels else "medium"
         notes.append("TO-220 standing upright")
     elif prefix in ("U", "IC"):
