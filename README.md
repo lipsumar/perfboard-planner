@@ -78,6 +78,92 @@ Entries you edit are detected and kept (`source` becomes `user`). Set `"confirme
 an entry even if the netlist value changes later. `infer --reinfer` refreshes only entries you
 haven't touched.
 
+## Worked example: a 555 astable LED flasher
+
+**1. Input.** A KiCad netlist (*File → Export → Netlist* in Eeschema). Excerpt of
+[`examples/astable_555.net`](examples/astable_555.net):
+
+```lisp
+(export (version "E")
+  (components
+    (comp (ref "U1") (value "NE555P")
+      (libsource (lib "Timer") (part "NE555P") (description "Precision Timers, 555 compatible")))
+    (comp (ref "C1") (value "10uF")
+      (libsource (lib "Device") (part "C_Polarized") (description "Polarized capacitor")))
+    ...)
+  (nets
+    (net (code "4") (name "THR")
+      (node (ref "U1") (pin "6"))
+      (node (ref "U1") (pin "2"))
+      (node (ref "R2") (pin "2"))
+      (node (ref "C1") (pin "1")))
+    ...))
+```
+
+**2. Infer the physical parts.** Without `ANTHROPIC_API_KEY`, the offline heuristic is used:
+
+```console
+$ .venv/bin/python -m perfboard infer examples/astable_555.net
+ref    kind         package  pins spacing reach  source     conf   status
+-------------------------------------------------------------------------
+U1     ic           dip         8       3     0  heuristic  high   inferred
+R1     resistor     axial       2       4     4  heuristic  high   inferred
+...
+C1     electrolytic radial      2       1     3  heuristic  high   inferred
+D1     led          radial      2       1     3  heuristic  high   inferred
+J1     connector    sip         2       1     0  heuristic  medium inferred
+
+Wrote examples/astable_555.parts.json. Review it, correct anything wrong (your edits always win), ...
+```
+
+Excerpt of the generated parts file, [`examples/astable_555.parts.json`](examples/astable_555.parts.json)
+(spacing and reach are in 2.54 mm grid steps; edit them and they're kept):
+
+```json
+{"ref": "U1", "kind": "ic", "package": "dip", "pins": 8, "row_spacing": 3, "reach": 0, "height": 2,
+ "notes": "DIP-8 (use a socket); pins can't be bent", "source": "heuristic", "confirmed": false, ...}
+{"ref": "C1", "kind": "electrolytic", "package": "radial", "pins": 2, "span": 1, "body_mm": 5.0,
+ "reach": 3, "polarized": true, "pin_labels": {"1": "+", "2": "-"}, "source": "heuristic", ...}
+```
+
+**3. Lay out, route and check** (about 9 s):
+
+```console
+$ .venv/bin/python -m perfboard layout examples/astable_555.net -o out/555
+Planning 9 parts, 7 nets...
+astable_555: board 9 x 12 holes (22.9 x 30.5 mm); 12 leg bends, 3 solder bridges, 4 bare wires (26 holes), 1 jumpers  [96 candidate layouts tried]
+  OK: physical connectivity matches the netlist; no shorts; all design rules pass.
+Output: out/555/index.html (also top.svg, bottom.svg, build_guide.md, layout.json)
+```
+
+The last line of the check comes from the independent checker. You can rerun it on its own:
+`perfboard check out/555/layout.json examples/astable_555.net`. If anything is wrong, it lists
+each missing connection (`missing: net THR is split into 2 pieces: ...`) or short, and exits with code 1.
+
+**4. Result.** In the top view, the red line is the insulated jumper on the component side. The
+bottom view is mirrored, as you see it after flipping the board. Orange lines are bent legs,
+grey ones solder bridges, blue ones bare wire, and the dashed red line is the jumper seen
+through the board.
+
+| Top (component side) | Bottom (copper side, mirrored) |
+|---|---|
+| <img src="docs/img/astable_555_top.png" width="360" alt="555 top view"> | <img src="docs/img/astable_555_bottom.png" width="360" alt="555 bottom view, mirrored"> |
+
+**5. Build guide.** It has 25 steps, each with a snapshot that highlights what to do in that step.
+Three of them:
+
+| Step 8: mount U1 | Step 13: bend the legs of R1 | Step 21: bare wire, net GND |
+|---|---|---|
+| <img src="docs/img/astable_555_step1.png" width="260" alt="step 8"> | <img src="docs/img/astable_555_step2.png" width="260" alt="step 13"> | <img src="docs/img/astable_555_step3.png" width="260" alt="step 21"> |
+| Insert U1 (NE555P, DIP-8, use a socket) from the top: pin 1 → F10 [GND]; pin 2 → F9 [THR]; … Solder all pins and trim them. | R1 pin 2 (net DIS) at B10: bend the leg flat along B10 → B9 → C9 (2 holes, one 90° corner). Solder it at B10, B9, C9 and cut it just after C9. | Lay tinned bare wire flat on the back along F10 → H10 → H5 → E5 (10 holes, 25.4 mm). Solder it to every pad it crosses. |
+
+The full guide is [`examples/out/astable_555/build_guide.md`](examples/out/astable_555/build_guide.md)
+(Markdown), or `index.html` (all steps with snapshots, see [Viewing the output](#viewing-the-output)).
+To regenerate these images: `.venv/bin/python scripts/make_readme_images.py`, which writes SVGs
+to `docs/img/`. The PNGs were rasterised from them with resvg and the DejaVu Sans font.
+
+The results for all four examples are in the table below.
+
 ## Examples
 
 The `examples/*.net` files are KiCad-style netlists, generated by `scripts/make_examples.py` (no
@@ -94,13 +180,8 @@ To regenerate them all: `scripts/render_examples.sh`.
 
 ### Viewing the output
 
-**On GitHub:** the SVG views and the Markdown build guide render directly. For example, the 555 astable:
-
-| Top (component side) | Bottom (copper side, mirrored) |
-|---|---|
-| ![555 top view](examples/out/astable_555/top.svg) | ![555 bottom view](examples/out/astable_555/bottom.svg) |
-
-Build guide: [`examples/out/astable_555/build_guide.md`](examples/out/astable_555/build_guide.md).
+**On GitHub:** the SVG views (`top.svg`, `bottom.svg`) and the Markdown build guide render
+directly; open them from `examples/out/<name>/`, for example [`examples/out/astable_555/build_guide.md`](examples/out/astable_555/build_guide.md).
 Each example folder has `top.svg`, `bottom.svg`, `build_guide.md`, `index.html` and `layout.json`.
 
 **Full HTML page** (both views, parts table, check report, and a build guide with a snapshot per step):

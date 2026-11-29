@@ -11,3 +11,6 @@
   ≤ 2 in a row); parts file entries edited by the user always win over inference.
 - Claude inference model: `claude-opus-5-5`, structured JSON output; key only from
   `ANTHROPIC_API_KEY`, never written anywhere.
+- Branch: work on `master` (Emmanuel allowed direct pushes to master for this repo; never force-push).
+- README images: `scripts/make_readme_images.py` writes SVGs to `docs/img/`; PNGs are rasterised
+  outside the project (resvg + DejaVu Sans), since the box has no fonts or browser.
