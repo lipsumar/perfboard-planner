@@ -193,6 +193,6 @@ Tests run every example's layout through the checker.
   stand them up (see question 4).
 * Unused pins of a DIP are blocked (never touched). Nothing is routed *between* the pins of a
   single part on purpose; it only happens when the grid allows it.
-* No SPICE-like input yet. No power/ground preference (for example a GND bus along an edge).
+* No power/ground preference (for example a GND bus along an edge).
 * The Claude backend is implemented and tested against a mocked client only. There was no API
   key on the development machine.
