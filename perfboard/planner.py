@@ -241,8 +241,6 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, effort: i
     t0 = time.time()
     deadline = t0 + time_limit if time_limit else math.inf
     p = _Planner(netlist, specs, effort, log)
-    if effort >= 2:
-        p.quick = dict(iterations=8, passes=3)
     cands = p.initial(seeds, margins, iterations)
     cands.sort(key=lambda c: c.score)
     keep = cands[:min(len(cands), 1 + effort)]
@@ -259,14 +257,21 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, effort: i
             log(f"  refine #{i}: {c.score:.1f} -> {r.score:.1f} ({_brief(r.layout)})")
     best = min(refined, key=lambda c: c.score)
     if bus:
-        for v in p.bus_variants(best):
+        # A rail changes what a good placement looks like, so the most promising
+        # rail gets its own short refinement before it is compared.
+        variants = p.bus_variants(best)
+        for v in variants:
             p.evaluate(v)
-            if v.score < best.score:
-                if log:
-                    log(f"  bus {v.bus[0]} along the {v.bus[1]} edge: {best.score:.1f} -> {v.score:.1f}")
-                best = v
-        if best.bus:
-            best = p.refine(best, steps // 3, rng, deadline)
+        if variants:
+            v = min(variants, key=lambda c: c.score)
+            extra = max(6, steps // 3)
+            r = p.refine(v, extra, rng, deadline)
+            best = p.refine(best, extra, rng, deadline)   # same extra work without a bus: fair test
+            if log:
+                log(f"  bus {v.bus[0]} along the {v.bus[1]} edge: {v.score:.1f} -> {r.score:.1f} "
+                    f"after refinement, vs {best.score:.1f} without a bus")
+            if r.score < best.score:
+                best = r
     # final polish with more negotiation rounds; keep whichever is better
     final = _Cand(best.pos, best.spans, best.margin, best.bus)
     p.evaluate(final, p.full)
