@@ -102,7 +102,7 @@ def cmd_layout(args) -> int:
         _log(f"{title}: cannot be laid out within {a}x{b} holes"
              f"{'' if args.no_rotate or a == b else f' (or {b}x{a})'}: {res.reason}.")
         if res.smallest:
-            _log(f"  smallest fully routed board found: {res.smallest} holes "
+            _log(f"  smallest fully routed board found in this run: {res.smallest} holes "
                  f"({_mm(res.smallest)}); that is the layout --allow-oversize writes.")
         if not args.allow_oversize:
             _log("  Nothing written. Use a larger --max-size, or --allow-oversize to write the "

@@ -21,3 +21,6 @@
   tried fairly. Default `effort` 4 (~26 s on the largest example); keep it under ~30 s.
 - Benchmark: `scripts/bench.py` (`bench/before.json` = first-version router, `bench/after.json`).
   Results must stay deterministic: never sum floats in set-iteration order.
+- Max board size (`--max-size`/`--max-size-mm`): hard constraint (huge score penalty + placement
+  pull + margins 0-2), either orientation unless `--no-rotate`; failure = exit 3, nothing written
+  unless `--allow-oversize`. Smallest sizes per example: `bench/min_size.md` (`scripts/min_size.py`).

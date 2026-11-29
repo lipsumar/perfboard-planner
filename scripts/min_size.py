@@ -33,7 +33,7 @@ def smallest(name: str, effort: int, log=print) -> dict:
     while True:
         tries = [(best[0] - 1, best[1]), (best[0], best[1] - 1)]
         tries = [tuple(sorted(s, reverse=True)) for s in tries if min(s) >= 1]
-        tries = [s for s in tries if s not in failed]
+        tries = [s for s in dict.fromkeys(tries) if s not in failed]
         progress = False
         for lim in tries:
             r = plan(nl, specs, effort=effort, max_size=lim)

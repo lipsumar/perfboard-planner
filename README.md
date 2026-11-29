@@ -57,9 +57,49 @@ python3 -m venv .venv                     # if ensurepip is missing: python3 -m 
 * `--time-limit SECONDS`: stop refining after that long and keep the best layout so far.
 * `--seeds N`: number of initial placements (default 8).
 * `--no-bus`: don't try a GND/supply rail along an edge.
+* `--max-size COLSxROWS` (holes) or `--max-size-mm WxH` (millimetres, converted at 2.54 mm and
+  rounded down): a hard limit on the board, see below. `--no-rotate` fixes the orientation, and
+  `--allow-oversize` writes the best layout found when nothing fits.
 * `--inference heuristic|claude|auto`, `--parts FILE`, `-v` (prints the search progress).
 
 Results are deterministic: the same inputs and options give the same layout.
+
+### Maximum board size
+
+By default the board is as large as the best layout needs. To fit a board you already have, give
+a limit. A board turned by 90° counts too, so `--max-size 8x9` also accepts a 9x8 layout, and the
+output says which orientation was used:
+
+```bash
+.venv/bin/python -m perfboard layout examples/astable_555.net --max-size 9x8 -o out/555-small
+# astable_555: board 9 x 8 holes (22.9 x 20.3 mm); 13 leg bends, 6 solder bridges,
+#   5 bare wires (22 holes), 3 jumpers  [204 routed layouts tried in 11.5 s]
+#   fits the 9x8 limit (as given)
+#   OK: physical connectivity matches the netlist; no shorts; all design rules pass.
+
+.venv/bin/python -m perfboard layout examples/astable_555.net --max-size 8x8 -o out/555-small
+# astable_555: cannot be laid out within 8x8 holes: the parts fit inside 8x8 holes, but there is
+#   not enough room to route: 3 connection(s) could not be routed without a short (...).
+#   smallest fully routed board found in this run: 12x10 holes (about 30 x 25 mm); ...
+#   Nothing written. Use a larger --max-size, or --allow-oversize to write the best layout found anyway.
+# (exit code 3)
+```
+
+The limit is never traded against anything else. Placement is pulled inside it, margins of 0–2
+holes are tried, and the search spends its effort on layouts that fit. A smaller board usually
+costs more wire and jumpers: the 555 goes from 2 wires and 1 jumper at 13x11 to 5 wires and
+3 jumpers at 9x8. If no layout fits and passes the checker, nothing is written and the exit code
+is 3. Smallest boards found per example (`scripts/min_size.py`):
+
+| Example | Default board | Smallest found | Area (holes) |
+|---|---|---|---|
+| astable_555 | 13x11 | 9x8 | 143 → 72 |
+| ce_amplifier | 9x13 | 8x8 | 117 → 64 |
+| led_resistor | 4x8 | 4x3 | 32 → 12 |
+| lm317_psu | 15x12 | 11x10 | 180 → 110 |
+| multivibrator | 11x12 | 8x7 | 132 → 56 |
+| opamp_preamp | 13x15 | 12x10 | 195 → 120 |
+| regulator_7805 | 12x9 | 8x7 | 108 → 56 |
 
 ### Part inference: Claude or offline
 

@@ -280,7 +280,7 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
          margins=(1, 2), iterations: int | None = None, bus: bool = True,
          time_limit: float | None = None, log=None, random_orders: int | None = None,
          steps: int | None = None, max_size: tuple[int, int] | None = None,
-         rotate: bool = True) -> PlanResult:
+         rotate: bool = True, deadline_at: float | None = None) -> PlanResult:
     """Place and route. `effort` > 1 keeps refining the effort-1 result for
     (effort - 1) more rounds, so it never scores worse; `time_limit` (seconds)
     stops the refinement early. `max_size` = (columns, rows) in holes is a hard
@@ -288,6 +288,8 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
     `random_orders` is accepted for backwards compatibility and ignored."""
     t0 = time.time()
     deadline = t0 + time_limit if time_limit else math.inf
+    if deadline_at is not None:
+        deadline = min(deadline, deadline_at)
     p = _Planner(netlist, specs, effort, log, max_size, rotate)
     if max_size:
         margins = tuple(sorted(set(margins) | {0, 1}))
@@ -362,6 +364,15 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
             what.append(f"{len(bad.shorts)} short(s), {len(bad.rule_errors)} rule error(s)")
         res.reason = (f"the parts fit inside {a}x{b} holes, but there is not enough room to route: "
                       + "; ".join(what or bad.lines()[:1]))
+    if small is None:
+        # nothing was fully routed under the squeeze: a quick search without the
+        # limit gives the size that does work and a best-effort layout
+        free = plan(netlist, specs, seeds=max(2, seeds // 2), effort=1, margins=(1,), bus=bus,
+                    deadline_at=deadline, steps=steps)
+        if not free.layout.unrouted:
+            small = _Cand({}, {}, 1, free.bus, free.score, free.layout)
+            res.smallest = f"{free.layout.width}x{free.layout.height}"
+        res.tried += free.tried
     # hand back the fully routed layout closest to the limit, if there is one
     if small is not None and check(small.layout, netlist).ok:
         res.layout = small.layout
@@ -369,6 +380,7 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
         res.score = small.score
         res.bus = small.bus
         res.rotated = not (res.layout.width <= a and res.layout.height <= b)
+    res.seconds = time.time() - t0
     return res
 
 
