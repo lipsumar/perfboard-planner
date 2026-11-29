@@ -105,3 +105,33 @@ figcaption small { font-weight: 400; color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 10px; width: min(640px, 92vw); }
 dialog::backdrop { background: rgba(0,0,0,.3); }
 [hidden] { display: none !important; }
+
+/* placement */
+.place { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.place-board { flex: 1 1 520px; min-width: 320px; }
+.place-side { flex: 1 1 380px; min-width: 320px; }
+.board-scroll { overflow: auto; max-height: 72vh; }
+.hint { color: var(--wire); min-height: 1.5em; }
+#place-svg .board { fill: #e9dfc6; stroke: #b9ab8a; }
+#place-svg .limit { fill: none; stroke: var(--bad); stroke-dasharray: 6 4; stroke-width: 1.5; }
+#place-svg .region { fill: #2f6fd6; fill-opacity: .10; stroke: #2f6fd6; stroke-dasharray: 5 3; }
+#place-svg .hole { fill: #b7ac93; }
+#place-svg .axis { font-size: 9px; fill: var(--muted); text-anchor: middle; }
+#place-svg .axis.end { text-anchor: end; }
+#place-svg .hit { fill: transparent; cursor: pointer; }
+#place-svg.armed .hit:hover { fill: #2f6b4f; fill-opacity: .25; }
+#place-svg .fp .body { fill: #f4efe4; stroke: #5b5346; stroke-width: 1.2; }
+#place-svg .fp .pad { fill: #c8893d; stroke: #8a5a22; }
+#place-svg .fp .pad1 { stroke-width: 2.5; }
+#place-svg .fp .lbl { font-size: 10px; font-weight: 700; fill: #1f1d1a; }
+#place-svg .fp.locked .body { fill: #dfe9f8; stroke: #1f4f8f; stroke-width: 2.4; }
+#place-svg .fp.ghost { opacity: .5; }
+#place-svg .fp.ghost .body { stroke-dasharray: 4 3; }
+#place-svg .fp.sel .body { stroke: #ff2bd6; stroke-width: 3; }
+.sw.locked { background: #1f4f8f; } .sw.soft { background: #e6c77a; } .sw.ghost { background: #c9bfa8; } .sw.sel { background: #ff2bd6; }
+#place-table tr.locked td { background: #eef3fb; }
+#place-table tr.soft td { background: #fff8e6; }
+#place-table tr.sel td { outline: 2px solid #ff2bd6; outline-offset: -2px; }
+#place-form .row3 { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: flex-end; }
+#place-form .row3 label { margin: 4px 0; }
+#place-form fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }

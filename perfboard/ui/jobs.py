@@ -20,6 +20,8 @@ EXIT_MEANING = {
     2: "the layout command rejected the options",
     3: "no layout fits the maximum board size: nothing was written (allow oversize to write "
        "the best layout found anyway, or give a larger size)",
+    4: "the placement constraints can't be met (they conflict, or the pinned parts leave "
+       "connections unrouted): nothing was written",
 }
 MAX_LOG_LINES = 5000
 
@@ -27,7 +29,7 @@ MAX_LOG_LINES = 5000
 class Job:
     def __init__(self, pid: str, job_id: str, run_dir: Path, argv: list[str]):
         self.pid, self.id, self.run_dir, self.argv = pid, job_id, run_dir, argv
-        self.state = "running"      # running | done | failed | oversize | cancelled | error
+        self.state = "running"      # running | done | failed | oversize | constraints | cancelled | error
         self.exit_code: int | None = None
         self.message = ""
         self.log: list[str] = []
@@ -116,6 +118,8 @@ class JobRunner:
                 job.state = "done"
             elif code == 3:
                 job.state = "oversize"
+            elif code == 4:
+                job.state = "constraints"
             elif code == 1:
                 job.state = "failed"
             else:

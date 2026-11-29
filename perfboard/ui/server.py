@@ -75,6 +75,10 @@ def _route(app: App, method: str, parts: list[str], query: dict, body):
                                  reinfer=bool(body.get("reinfer", True)))
         case ("DELETE", ["projects", pid, "parts", ref]):
             return 200, ws.reset_part(pid, ref)
+        case ("GET", ["projects", pid, "placement"]):
+            return 200, ws.placement(pid)
+        case ("PUT", ["projects", pid, "constraints"]):
+            return 200, ws.save_constraints(pid, (body or {}).get("parts"))
         case ("PUT", ["projects", pid, "options"]):
             return 200, {"options": ws.save_options(pid, body or {})}
         case ("POST", ["projects", pid, "run"]):
@@ -94,11 +98,11 @@ def _route(app: App, method: str, parts: list[str], query: dict, body):
                 headers["Content-Disposition"] = f'attachment; filename="{dl}"'
             return 200, (f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text") or
                                                    ctype.endswith("json") else ""), headers)
-        case ("GET", ["projects", pid, "source", kind]) if kind in ("netlist", "parts"):
+        case ("GET", ["projects", pid, "source", kind]) if kind in ("netlist", "parts", "constraints"):
             net, parts = ws.paths(pid)
-            f = net if kind == "netlist" else parts
+            f = {"netlist": net, "parts": parts, "constraints": ws.constraints_path(pid)}[kind]
             if not f.is_file():
-                raise NotFound("no parts file yet")
+                raise NotFound(f"no {kind} file yet")
             return 200, (f.read_bytes(), "text/plain; charset=utf-8",
                          {"Content-Disposition": f'attachment; filename="{f.name}"'})
         case ("GET", ["jobs", job_id]):

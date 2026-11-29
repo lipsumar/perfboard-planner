@@ -8,6 +8,7 @@ by the CLI in a subprocess (see jobs.py), so the CLI and the UI behave the same 
         project.json            name, source, saved options
         <name>.net              the netlist (copied or uploaded; never executed)
         <name>.parts.json       the editable parts file, same format as the CLI's
+        <name>.constraints.json placement constraints (Placement tab), same format as the CLI's
         runs/<job id>/          CLI outputs + report.json + log.txt of one layout run
 """
 from __future__ import annotations
@@ -23,6 +24,9 @@ from dataclasses import fields
 from pathlib import Path
 
 from ..cli import PITCH_MM, layout_from_dict, parse_size
+from ..constraints import (HELP as CONSTRAINTS_HELP, ConstraintError, Constraints, apply_to_specs,
+                           load_constraints, parse_constraints, save_constraints, validate)
+from ..layout import PlacedPart
 from ..guide import build_steps
 from ..infer import HELP, make_inferrer, resolve_parts
 from ..infer.claude import ClaudeInferrer
@@ -46,7 +50,8 @@ EDITABLE = ("kind", "package", "pins", "span", "span_options", "row_spacing", "b
 
 DEFAULT_OPTIONS = {"seeds": 8, "effort": 4, "time_limit": None, "no_bus": False,
                    "max_size": "", "max_size_mm": "", "no_rotate": False,
-                   "allow_oversize": False, "title": "", "inference": "auto"}
+                   "allow_oversize": False, "allow_unrouted": False, "title": "",
+                   "inference": "auto"}
 
 
 class UserError(ValueError):
@@ -153,6 +158,10 @@ class Workspace:
     def paths(self, pid: str) -> tuple[Path, Path]:
         d, name = self._dir(pid), self._meta(pid)["name"]
         return d / f"{name}.net", d / f"{name}.parts.json"
+
+    def constraints_path(self, pid: str) -> Path:
+        net, _ = self.paths(pid)
+        return net.with_suffix(".constraints.json")
 
     def create(self, name: str, text: str, source: str, parts_text: str | None = None) -> dict:
         if not isinstance(text, str) or not text.strip():
@@ -310,8 +319,8 @@ class Workspace:
                 "--effort", str(o["effort"]), "--inference", o["inference"]]
         if o["time_limit"]:
             args += ["--time-limit", str(o["time_limit"])]
-        for flag in ("no_bus", "no_rotate", "allow_oversize"):
-            if o[flag]:
+        for flag in ("no_bus", "no_rotate", "allow_oversize", "allow_unrouted"):
+            if o.get(flag):
                 args.append("--" + flag.replace("_", "-"))
         if o["max_size"]:
             args += ["--max-size", o["max_size"]]
@@ -319,7 +328,99 @@ class Workspace:
             args += ["--max-size-mm", o["max_size_mm"]]
         if o["title"]:
             args.append("--title=" + o["title"])  # "=" form: a title may start with "-"
+        cons = self.constraints_path(pid)
+        args += ["--constraints", str(cons)] if cons.is_file() else ["--no-constraints"]
         return args
+
+    # ------------------------------------------------------------ placement constraints
+    def _constraints(self, pid: str) -> Constraints:
+        try:
+            return load_constraints(self.constraints_path(pid)) \
+                if self.constraints_path(pid).is_file() else Constraints()
+        except ConstraintError as exc:   # a hand-broken file: show it, start from nothing
+            c = Constraints()
+            c.source = "error: " + "; ".join(exc.messages)
+            return c
+
+    def max_size(self, pid: str) -> tuple[int, int] | None:
+        o = self._meta(pid)["options"]
+        if o.get("max_size"):
+            return parse_size(o["max_size"])
+        if o.get("max_size_mm"):
+            return parse_size(o["max_size_mm"], mm=True)
+        return None
+
+    def placement(self, pid: str) -> dict:
+        """Everything the Placement tab draws: each part's footprint in the 4 rotations
+        (pads relative to pad 1, body shape), the saved constraints, conflicts found by the
+        same check as the CLI's, the board size to show, and where the last run put parts."""
+        net, _ = self.paths(pid)
+        nl = load_netlist(net)
+        self.parts(pid)   # every component has a parts-file entry
+        _, parts_path = self.paths(pid)
+        specs, _ = resolve_parts(nl, parts_path, make_inferrer("heuristic"))
+        cons = self._constraints(pid)
+        file_error = cons.source[7:] if cons.source.startswith("error: ") else ""
+        try:
+            shown = apply_to_specs(specs, cons)
+        except ConstraintError:
+            shown = specs
+        rows = []
+        for ref, comp in nl.components.items():
+            spec = shown[ref]
+            geom = []
+            for rot in range(4):
+                pp = PlacedPart(ref, spec, 0, 0, rot)
+                geom.append({"pads": [[k, x, y] for k, (x, y) in pp.pads().items()],
+                             "body": list(pp.shape())})
+            rows.append({"ref": ref, "value": comp.value, "kind": spec.kind,
+                         "package": spec.package, "span": spec.span,
+                         "span_choices": specs[ref].span_choices(),
+                         "axial": spec.package == "axial", "geom": geom})
+        max_size = self.max_size(pid)
+        conflicts = [file_error] if file_error else validate(cons, nl, specs, max_size)
+        result = None
+        try:
+            _, _, data, layout = self._loaded(pid, None)
+            result = {"job": self._meta(pid).get("last_result"), "width": layout.width,
+                      "height": layout.height,
+                      "parts": {r: {"x": pp.x, "y": pp.y, "rot": pp.rot * 90, "span": pp.spec.span,
+                                    "pads": [[k, x, y] for k, (x, y) in pp.pads().items()],
+                                    "body": list(pp.shape())} for r, pp in layout.parts.items()}}
+        except (NotFound, OSError, ValueError, KeyError):
+            result = None
+        if max_size:
+            board = {"width": max_size[0], "height": max_size[1], "source": "maximum size option"}
+        elif result:
+            board = {"width": result["width"], "height": result["height"], "source": "last result"}
+        else:
+            board = {"width": 16, "height": 12, "source": "default (no result yet)"}
+        return {"constraints": {r: c.to_dict() for r, c in cons.parts.items() if not c.is_empty()},
+                "parts": rows, "conflicts": conflicts, "board": board, "max_size": max_size,
+                "result": result, "help": CONSTRAINTS_HELP,
+                "file": self.constraints_path(pid).name if self.constraints_path(pid).is_file() else None}
+
+    def save_constraints(self, pid: str, parts: dict) -> dict:
+        """Write the constraints file (the CLI's format). Malformed entries and unknown parts
+        are refused; conflicts (overlaps, out of bounds...) are saved and reported, so they
+        can be fixed one at a time."""
+        if not isinstance(parts, dict):
+            raise UserError('expected {"parts": {"REF": {...}}}')
+        net, _ = self.paths(pid)
+        nl = load_netlist(net)
+        unknown = sorted(set(parts) - set(nl.components))
+        if unknown:
+            raise UserError(f"unknown part(s): {', '.join(unknown)}")
+        try:
+            cons = parse_constraints({"parts": parts})
+        except ConstraintError as exc:
+            raise UserError("; ".join(exc.messages)) from None
+        path = self.constraints_path(pid)
+        if cons:
+            save_constraints(cons, path)
+        elif path.is_file():
+            path.unlink()   # nothing constrained: no file, exactly like a fresh project
+        return self.placement(pid)
 
     # ------------------------------------------------------------ runs
     def new_run_dir(self, pid: str, job_id: str) -> Path:
@@ -428,7 +529,7 @@ def validate_options(opts: dict) -> dict:
         v = o["time_limit"]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not 1 <= v <= 3600:
             raise UserError("time limit must be between 1 and 3600 seconds (or empty)")
-    for b in ("no_bus", "no_rotate", "allow_oversize"):
+    for b in ("no_bus", "no_rotate", "allow_oversize", "allow_unrouted"):
         if not isinstance(o[b], bool):
             raise UserError(f"{b} must be true or false")
     for k in ("max_size", "max_size_mm", "title"):

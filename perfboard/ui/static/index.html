@@ -73,8 +73,77 @@
       <a id="parts-download" href="#">Download the parts file</a></p>
   </section>
 
-  <!-- 3. Options & run -->
-  <section id="tab-run" class="tab" data-title="3 · Options &amp; run" hidden>
+  <!-- 3. Placement constraints -->
+  <section id="tab-place" class="tab" data-title="3 · Placement" hidden>
+    <h2>Place parts in advance <span class="muted small">(optional)</span></h2>
+    <p class="muted">Lock parts where they must go; the planner places and routes everything else
+      around them. The grid is the board <b>seen from the top</b>: column 0 is the left edge, row 0
+      the top edge, and a part's position is the hole of its <b>pad 1</b>. Rotation turns the part
+      clockwise about pad 1. Locked position, rotation, span and mount are <b>hard</b> (met exactly,
+      or the run fails with exit code 4); edge, region and near are <b>soft</b> wishes, weighted
+      heavily and reported. Without a maximum size, the board's top-left hole is (0, 0) and the board
+      grows to the right and down. Saved to <code id="place-file">&lt;name&gt;.constraints.json</code>,
+      the file the command line reads too.</p>
+    <div class="toolbar">
+      <button id="place-save" type="button" class="primary" disabled>Save constraints</button>
+      <button id="place-discard" type="button" disabled>Discard</button>
+      <span id="place-dirty" class="muted"></span>
+      <span class="spacer"></span>
+      <label>Board shown <input id="place-board" type="text" size="7" maxlength="9" title="columns x rows, display only"> holes</label>
+      <label class="inline"><input id="place-ghost" type="checkbox" checked> show the last result</label>
+      <button id="place-run" type="button">Save &amp; run layout</button>
+      <span id="place-job" class="status"></span>
+    </div>
+    <div id="place-conflicts"></div>
+    <div class="place">
+      <div class="place-board card">
+        <div id="place-hint" class="small hint">Select a part in the list or on the board.</div>
+        <div class="board-scroll"><svg id="place-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="board, top view"></svg></div>
+        <div class="legend small"><span class="sw locked"></span>locked <span class="sw soft"></span>soft constraint
+          <span class="sw ghost"></span>last result (not locked) <span class="sw sel"></span>selected</div>
+      </div>
+      <div class="place-side">
+        <form id="place-form" class="card" autocomplete="off" hidden>
+          <h3 id="pf-title">Part</h3>
+          <div class="toolbar">
+            <button id="pf-arm" type="button" class="primary" title="then click a hole on the board">Click to place…</button>
+            <button id="pf-pin" type="button" title="lock it where the last run put it">Pin here</button>
+            <button id="pf-unlock" type="button">Unlock</button>
+          </div>
+          <label class="inline"><input name="locked" type="checkbox"> locked position</label>
+          <div class="row3">
+            <label>Column <input name="col" type="text" size="4"></label>
+            <label>Row <input name="row" type="text" size="4"></label>
+            <label>Rotation <select name="rot"><option value="">free</option><option value="0">0°</option>
+              <option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+          </div>
+          <div class="row3" id="pf-axial">
+            <label>Mount <select name="mount"><option value="">free</option><option value="upright">upright</option><option value="flat">flat</option></select></label>
+            <label>Lead span <input name="span" type="text" size="4" placeholder="free"></label>
+          </div>
+          <fieldset><legend>Soft constraints</legend>
+            <div class="row3">
+              <label>Edge <select name="edge"><option value="">none</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
+              <label>within <input name="within" type="text" size="3" placeholder="1"> holes</label>
+            </div>
+            <label>Region <input name="region" type="text" size="14" placeholder="col0, row0, col1, row1"></label>
+            <div class="row3">
+              <label>Near <select name="near"><option value="">none</option></select></label>
+              <label>within <input name="distance" type="text" size="3" placeholder="3"> holes</label>
+            </div>
+          </fieldset>
+          <label>Note <input name="note" type="text" maxlength="200"></label>
+          <div class="toolbar"><button id="pf-apply" type="button" class="primary">Apply</button>
+            <button id="pf-clear" type="button">Clear this part</button></div>
+          <p class="small muted">Apply changes the list and the board; <b>Save constraints</b> writes the file.</p>
+        </form>
+        <div class="table-wrap"><table id="place-table" class="parts"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Options & run -->
+  <section id="tab-run" class="tab" data-title="4 · Options &amp; run" hidden>
     <h2>Options and run</h2>
     <form id="options" class="card options" autocomplete="off">
       <label>Title <input name="title" type="text" maxlength="80"></label>
@@ -95,6 +164,7 @@
         <label class="inline"><input name="no_rotate" type="checkbox"> fixed orientation (no 90° turn)</label>
         <label class="inline"><input name="allow_oversize" type="checkbox"> allow oversize: if nothing fits, still write the best layout</label>
       </fieldset>
+      <label class="inline"><input name="allow_unrouted" type="checkbox"> allow unrouted: if the locked parts leave connections unrouted, still write the best layout</label>
       <label class="inline"><input name="no_bus" type="checkbox"> no GND/supply rail along an edge</label>
       <label>Inference for parts without an entry <select name="inference">
         <option value="auto">auto</option><option value="heuristic">heuristic</option><option value="claude">Claude</option>
@@ -109,8 +179,8 @@
     <pre id="log" class="log" aria-live="polite"></pre>
   </section>
 
-  <!-- 4. Results -->
-  <section id="tab-result" class="tab" data-title="4 · Results" hidden>
+  <!-- 5. Results -->
+  <section id="tab-result" class="tab" data-title="5 · Results" hidden>
     <h2 id="result-title">Results</h2>
     <div id="result-empty" class="muted">No layout yet: run one first.</div>
     <div id="result" hidden>

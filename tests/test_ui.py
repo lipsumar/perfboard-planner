@@ -132,6 +132,59 @@ def test_oversize_run_exit_3(server):
     assert res["report"]["fits"] is False
 
 
+
+def test_placement_tab_endpoints(server, tmp_path):
+    pid = new_example(server)
+    st, pl, _ = call(server, "GET", f"/api/projects/{pid}/placement")
+    assert st == 200 and pl["constraints"] == {} and pl["conflicts"] == [] and pl["result"] is None
+    assert pl["file"] is None and pl["board"]["source"].startswith("default")
+    r1 = next(p for p in pl["parts"] if p["ref"] == "R1")
+    assert len(r1["geom"]) == 4 and r1["axial"] and r1["span_choices"] == [4, 3, 1]
+    assert r1["geom"][0]["pads"][0] == ["1", 0, 0] and r1["geom"][1]["pads"][1] == ["2", 0, 4]
+    args = server.app.ws.cli_args(pid, Path("/o"), Path("/r.json"))
+    assert "--no-constraints" in args
+    # malformed entries and unknown parts are refused
+    st, err, _ = call(server, "PUT", f"/api/projects/{pid}/constraints", {"parts": {"R1": {"rot": 45}}})
+    assert st == 400 and "rot must be" in err["error"]
+    st, err, _ = call(server, "PUT", f"/api/projects/{pid}/constraints", {"parts": {"Q9": {"rot": 90}}})
+    assert st == 400 and "unknown part" in err["error"]
+    # a conflict is saved and reported (so it can be fixed step by step)
+    st, pl, _ = call(server, "PUT", f"/api/projects/{pid}/constraints",
+                     {"parts": {"R1": {"at": [2, 2]}, "D1": {"at": [3, 2]}}})
+    assert st == 200 and any("both pinned and overlap" in c for c in pl["conflicts"])
+    st, job, _ = call(server, "POST", f"/api/projects/{pid}/run", QUICK)
+    j = wait_job(server, job["id"])
+    assert j["state"] == "constraints" and j["exit_code"] == 4, j
+    assert j["report"]["constraints"]["errors"] and "can't be met" in j["message"]
+    # a valid set: saved in the CLI's format, used by the run, verified in the report
+    cons = {"R1": {"at": [3, 1], "rot": 90}, "J1": {"edge": "left", "within": 0}}
+    st, pl, _ = call(server, "PUT", f"/api/projects/{pid}/constraints", {"parts": cons})
+    assert st == 200 and pl["conflicts"] == [] and pl["file"] == "led_resistor.constraints.json"
+    assert pl["constraints"]["R1"] == {"at": [3, 1], "rot": 90}
+    net, _ = server.app.ws.paths(pid)
+    saved = json.loads(net.with_suffix(".constraints.json").read_text())
+    assert saved["parts"]["J1"] == {"edge": "left", "within": 0}
+    st, src, _ = call(server, "GET", f"/api/projects/{pid}/source/constraints")
+    assert st == 200 and b'"R1"' in src
+    st, job, _ = call(server, "POST", f"/api/projects/{pid}/run", QUICK)
+    j = wait_job(server, job["id"])
+    assert j["state"] == "done", j
+    rc = j["report"]["constraints"]
+    assert rc["ok"] and rc["hard_ok"] and all(i["ok"] for i in rc["items"])
+    st, pl, _ = call(server, "GET", f"/api/projects/{pid}/placement")
+    assert pl["result"]["parts"]["R1"]["x"] == 3 and pl["result"]["parts"]["R1"]["rot"] == 90
+    assert pl["board"]["source"] == "last result"
+    st, res, _ = call(server, "GET", f"/api/projects/{pid}/result")
+    assert any(l.startswith("constraints: 2 of 2 hard") for l in res["check_lines"])
+    # the CLI uses the same file and agrees
+    out = tmp_path / "cli"
+    assert main(["layout", str(net), "--seeds", "2", "--effort", "1", "-o", str(out)]) == 0
+    assert json.loads((out / "layout.json").read_text())["parts"][1]["x"] == 3
+    # clearing everything removes the file
+    st, pl, _ = call(server, "PUT", f"/api/projects/{pid}/constraints", {"parts": {}})
+    assert st == 200 and pl["file"] is None and not net.with_suffix(".constraints.json").exists()
+
+
 def test_cancel(server):
     pid = new_example(server, "opamp_preamp")
     st, job, _ = call(server, "POST", f"/api/projects/{pid}/run", {"effort": 4})

@@ -10,13 +10,14 @@ const S = {               // UI state
   job: null,              // current/last job
   result: null,
   step: 1,
+  place: null,            // placement tab: {data, cons, sel, armed}
 };
 
-// Tabs are a registry, so a later step (e.g. placement constraints) is one more entry here
-// plus a <section id="tab-...">.
+// Tabs are a registry: one entry here plus a <section id="tab-...">.
 const TABS = [
   { id: "load", ready: () => true, enter: renderProjects },
   { id: "parts", ready: () => !!S.project, enter: loadParts },
+  { id: "place", ready: () => !!S.project, enter: loadPlacement },
   { id: "run", ready: () => !!S.project, enter: showOptions },
   { id: "result", ready: () => !!S.project, enter: loadResult },
 ];
@@ -86,6 +87,8 @@ async function go(id) {
   if (S.active === "parts" && id !== "parts" && Object.keys(S.edits).length &&
       !confirm("You have unsaved part edits. Leave them unsaved?")) return;
   if (S.active === "parts" && id !== "parts") S.edits = {};
+  if (S.active === "place" && id !== "place" && placeDirty() &&
+      !confirm("You have unsaved placement constraints. Leave them unsaved?")) return;
   S.active = id;
   for (const t of TABS) $("tab-" + t.id).hidden = t.id !== id;
   renderTabs(id);
@@ -149,7 +152,7 @@ function renderHeader() {
 }
 
 async function setProject(p, tab = "parts") {
-  S.project = p; S.edits = {}; S.result = null; S.parts = [];
+  S.project = p; S.edits = {}; S.result = null; S.parts = []; S.place = null;
   if (S.job && S.job.project !== p.id) { clearTimeout(pollTimer); S.job = null; $("log").textContent = ""; $("job-error").hidden = true; }
   renderHeader();
   await go(tab);
@@ -297,7 +300,256 @@ async function reinfer(btn) {
   }, btn);
 }
 
-// ------------------------------------------------------------------ 3. options & run
+
+// ------------------------------------------------------------------ 3. placement
+const SVG = "http://www.w3.org/2000/svg";
+const PP = 22, PM = 26;   // px per hole, margin for the labels
+
+function sv(tag, attrs = {}, ...kids) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) e.setAttribute(k, v);
+  for (const c of kids.flat()) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+
+async function loadPlacement(data) {
+  data = data || await api("GET", `projects/${pq()}/placement`);
+  const keep = S.place && S.place.data && S.place.pid === S.project.id ? S.place : null;
+  S.place = { pid: S.project.id, data, cons: structuredClone(data.constraints), sel: keep ? keep.sel : null, armed: false };
+  if (!data.parts.some((p) => p.ref === S.place.sel)) S.place.sel = null;
+  $("place-board").value = `${data.board.width}x${data.board.height}`;
+  $("place-board").title = `display only (${data.board.source})`;
+  $("place-file").textContent = `${S.project.name}.constraints.json`;
+  const near = $("place-form").elements.near;
+  near.replaceChildren(el("option", { value: "" }, "none"), ...data.parts.map((p) => el("option", { value: p.ref }, p.ref)));
+  renderConflicts();
+  renderPlacement();
+}
+
+function placeDirty() {
+  return !!(S.place && S.place.data && !L.sameConstraints(S.place.cons, S.place.data.constraints));
+}
+
+function renderConflicts() {
+  const c = S.place.data.conflicts;
+  $("place-conflicts").replaceChildren(...(c.length ? [el("div", { class: "msg bad" },
+    el("b", {}, "These saved constraints conflict (a run would stop with exit code 4):"),
+    el("ul", {}, c.map((m) => el("li", {}, m))))] : []));
+}
+
+function partOf(ref) { return S.place.data.parts.find((p) => p.ref === ref); }
+
+function boardDims() {
+  let w = S.place.data.board.width, h = S.place.data.board.height;
+  try { [w, h] = L.parseSize($("place-board").value); } catch { /* keep the default */ }
+  // always show every locked part and the last result
+  for (const [ref, c] of Object.entries(S.place.cons)) {
+    if (!L.isLocked(c) || !partOf(ref)) continue;
+    const e = L.placedExtent(L.placeGeom(partOf(ref).geom, c.at[0], c.at[1], c.rot || 0));
+    w = Math.max(w, e[2] + 2); h = Math.max(h, e[3] + 2);
+  }
+  const r = S.place.data.result;
+  if (r && $("place-ghost").checked) { w = Math.max(w, r.width); h = Math.max(h, r.height); }
+  return [Math.min(w, 80), Math.min(h, 80)];
+}
+
+const px = (x) => PM + x * PP;
+
+function shapeEl(body, cls) {
+  if (body[0] === "circle") return sv("circle", { cx: px(body[1]), cy: px(body[2]), r: body[3] * PP, class: cls });
+  const [x0, y0, x1, y1] = body.slice(1);
+  return sv("rect", { x: px(x0), y: px(y0), width: (x1 - x0) * PP, height: (y1 - y0) * PP, rx: 3, class: cls });
+}
+
+function partEl(ref, placed, cls) {
+  const g = sv("g", { class: `fp ${cls}${S.place.sel === ref ? " sel" : ""}`, "data-ref": ref });
+  g.append(shapeEl(placed.body, "body"));
+  for (const [k, x, y] of placed.pads) g.append(sv("circle", { cx: px(x), cy: px(y), r: 5, class: k === "1" ? "pad pad1" : "pad" }));
+  const [x0, y0] = [Math.min(...placed.pads.map((q) => q[1])), Math.min(...placed.pads.map((q) => q[2]))];
+  g.append(sv("text", { x: px(x0) + 7, y: px(y0) - 7, class: "lbl" }, ref + (cls === "locked" ? " 🔒" : "")));
+  g.append(sv("title", {}, `${ref}: ${L.describeConstraint(S.place.cons[ref])}`));
+  return g;
+}
+
+function renderPlacement() {
+  const P = S.place, [W, H] = boardDims();
+  const svg = $("place-svg");
+  const width = 2 * PM + (W - 1) * PP, height = 2 * PM + (H - 1) * PP;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", width); svg.setAttribute("height", height);
+  const kids = [sv("rect", { x: PM - PP / 2, y: PM - PP / 2, width: W * PP, height: H * PP, class: "board" })];
+  for (let x = 0; x < W; x++) kids.push(sv("text", { x: px(x), y: PM - PP / 2 - 3, class: "axis" }, x));
+  for (let y = 0; y < H; y++) kids.push(sv("text", { x: PM - PP / 2 - 3, y: px(y) + 4, class: "axis end" }, y));
+  const lim = P.data.max_size;
+  if (lim) kids.push(sv("rect", { x: PM - PP / 2, y: PM - PP / 2, width: lim[0] * PP, height: lim[1] * PP, class: "limit" }));
+  const sel = P.sel && P.cons[P.sel];
+  if (sel && sel.region) {
+    const [x0, y0, x1, y1] = sel.region;
+    kids.push(sv("rect", { x: px(x0) - PP / 2, y: px(y0) - PP / 2, width: (x1 - x0 + 1) * PP, height: (y1 - y0 + 1) * PP, class: "region" }));
+  }
+  if (sel && sel.edge) {
+    const n = (sel.within ?? 1) + 1;
+    const r = { left: [0, 0, n, H], right: [W - n, 0, n, H], top: [0, 0, W, n], bottom: [0, H - n, W, n] }[sel.edge];
+    kids.push(sv("rect", { x: px(r[0]) - PP / 2, y: px(r[1]) - PP / 2, width: r[2] * PP, height: r[3] * PP, class: "region" }));
+  }
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) kids.push(sv("circle", { cx: px(x), cy: px(y), r: 2.6, class: "hole" }));
+  const res = P.data.result;
+  if (res && $("place-ghost").checked) {
+    for (const [ref, rp] of Object.entries(res.parts)) if (!L.isLocked(P.cons[ref])) kids.push(partEl(ref, rp, "ghost"));
+  }
+  for (const [ref, c] of Object.entries(P.cons)) {
+    if (!L.isLocked(c) || !partOf(ref)) continue;
+    kids.push(partEl(ref, L.placeGeom(partOf(ref).geom, c.at[0], c.at[1], c.rot || 0), "locked"));
+  }
+  // hit targets on top: one per hole
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
+    kids.push(sv("rect", { x: px(x) - PP / 2, y: px(y) - PP / 2, width: PP, height: PP, class: "hit", "data-x": x, "data-y": y }));
+  }
+  svg.replaceChildren(...kids);
+  svg.classList.toggle("armed", !!P.armed);
+  renderPlaceTable();
+  renderPlaceForm();
+  const n = Object.keys(L.cleanConstraints(P.cons)).length;
+  $("place-save").disabled = $("place-discard").disabled = !placeDirty();
+  $("place-dirty").textContent = placeDirty() ? "changed, not saved yet" : (n ? `${n} part(s) constrained` : "no constraints: every part is placed freely");
+  $("place-hint").textContent = P.armed ? `Click the hole for pad 1 of ${P.sel} (rotation ${P.armRot || 0}°). Esc cancels.`
+    : P.sel ? `${P.sel} selected. “Click to place…”, then click a hole, or type the column and row.` : "Select a part in the list or on the board.";
+}
+
+function renderPlaceTable() {
+  const P = S.place, res = P.data.result;
+  const head = el("tr", {}, ["Ref", "Value", "Constraints", "Last result", ""].map((h) => el("th", {}, h)));
+  const rows = P.data.parts.map((p) => {
+    const c = P.cons[p.ref], rp = res && res.parts[p.ref];
+    const soft = c && (c.edge || c.region || c.near);
+    return el("tr", { "data-ref": p.ref, class: (P.sel === p.ref ? "sel " : "") + (L.isLocked(c) ? "locked" : soft ? "soft" : "") },
+      el("td", { class: "ref" }, el("button", { type: "button", class: "link", onclick: () => selectPart(p.ref) }, p.ref)),
+      el("td", {}, p.value, el("span", { class: "muted small" }, ` ${p.package}`)),
+      el("td", {}, L.describeConstraint(c)),
+      el("td", { class: "small muted" }, rp ? `${L.holeName(rp.x, rp.y)} ${rp.rot}°` : "–"),
+      el("td", { class: "actions" },
+        L.isLocked(c) ? el("button", { type: "button", class: "link", onclick: () => unlock(p.ref) }, "Unlock")
+          : rp ? el("button", { type: "button", class: "link", title: "lock it where the last run put it", onclick: () => pinHere(p.ref) }, "Pin here") : null));
+  });
+  $("place-table").replaceChildren(el("thead", {}, head), el("tbody", {}, rows));
+}
+
+function renderPlaceForm() {
+  const P = S.place, f = $("place-form");
+  f.hidden = !P.sel;
+  if (!P.sel) return;
+  const part = partOf(P.sel), v = L.formFromConstraint(P.cons[P.sel]), e = f.elements;
+  if (f.dataset.ref !== P.sel || !f.dataset.editing) {
+    for (const k of Object.keys(v)) { if (e[k].type === "checkbox") e[k].checked = v[k]; else e[k].value = v[k]; }
+    f.dataset.ref = P.sel;
+  }
+  $("pf-title").textContent = `${P.sel} · ${part.value} (${part.package}${part.axial ? `, spans ${part.span_choices.join("/")}` : ""})`;
+  $("pf-axial").hidden = !part.axial;
+  const rp = P.data.result && P.data.result.parts[P.sel];
+  $("pf-pin").disabled = !rp;
+  $("pf-unlock").disabled = !L.isLocked(P.cons[P.sel]);
+  $("pf-arm").textContent = P.armed ? "Cancel placing" : "Click to place…";
+}
+
+function readPlaceForm() {
+  const e = $("place-form").elements, f = {};
+  for (const k of ["col", "row", "rot", "span", "mount", "edge", "within", "region", "near", "distance", "note"]) f[k] = e[k].value;
+  f.locked = e.locked.checked;
+  return L.constraintFromForm(f);
+}
+
+function setCons(ref, c) {
+  const P = S.place;
+  if (c && Object.keys(c).length) P.cons[ref] = c; else delete P.cons[ref];
+  delete $("place-form").dataset.editing;
+  renderPlacement();
+}
+
+function selectPart(ref) {
+  S.place.sel = ref; S.place.armed = false;
+  delete $("place-form").dataset.editing;
+  renderPlacement();
+}
+
+function unlock(ref) {
+  const c = { ...(S.place.cons[ref] || {}) };
+  delete c.at; delete c.rot;
+  setCons(ref, c);
+}
+
+function pinHere(ref) {
+  const rp = S.place.data.result && S.place.data.result.parts[ref];
+  if (!rp) return;
+  S.place.sel = ref;
+  setCons(ref, L.pinFromResult(S.place.cons[ref], rp, partOf(ref)));
+  toast(`${ref} locked at ${L.holeName(rp.x, rp.y)}, ${rp.rot}° (where the last run put it). Save to keep it.`, "ok");
+}
+
+function boardClick(ev) {
+  const t = ev.target;
+  if (!t || t.dataset == null || t.dataset.x == null) return;
+  const x = Number(t.dataset.x), y = Number(t.dataset.y), P = S.place;
+  if (P.armed && P.sel) {
+    const c = { ...(P.cons[P.sel] || {}), at: [x, y], rot: Number(P.armRot || 0) };
+    P.armed = false;
+    setCons(P.sel, c);
+    return;
+  }
+  // otherwise: select the part (locked, or from the last result) that has a pad or body here
+  const hit = (placed) => placed.pads.some((q) => q[1] === x && q[2] === y) ||
+    (() => { const b = L.placedExtent(placed); return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]; })();
+  for (const [ref, c] of Object.entries(P.cons)) {
+    if (L.isLocked(c) && partOf(ref) && hit(L.placeGeom(partOf(ref).geom, c.at[0], c.at[1], c.rot || 0))) return selectPart(ref);
+  }
+  const res = P.data.result;
+  if (res && $("place-ghost").checked) {
+    for (const [ref, rp] of Object.entries(res.parts)) if (!L.isLocked(P.cons[ref]) && hit(rp)) return selectPart(ref);
+  }
+}
+
+async function savePlacement() {
+  const data = await api("PUT", `projects/${pq()}/constraints`, { parts: L.cleanConstraints(S.place.cons) });
+  await loadPlacement(data);
+  toast(data.conflicts.length ? "Saved, but the constraints conflict: see the list." : "Constraints saved.", data.conflicts.length ? "bad" : "ok");
+}
+
+async function runFromPlacement(btn) {
+  await guarded(async () => {
+    if (placeDirty()) await savePlacement();
+    if (S.place.data.conflicts.length) throw new Error("fix the conflicting constraints first");
+    const job = await api("POST", `projects/${pq()}/run`);
+    S.job = job; S.logTotal = 0;
+    $("log").textContent = ""; $("job-error").hidden = true;
+    renderJob(); poll();
+  }, btn);
+}
+
+function wirePlacement() {
+  $("place-svg").addEventListener("click", boardClick);
+  $("place-save").addEventListener("click", () => { $("place-save").disabled = true; guarded(savePlacement).finally(() => { if (S.place) renderPlacement(); }); });
+  $("place-discard").addEventListener("click", () => { S.place.cons = structuredClone(S.place.data.constraints); S.place.armed = false; delete $("place-form").dataset.editing; renderPlacement(); });
+  $("place-board").addEventListener("change", renderPlacement);
+  $("place-ghost").addEventListener("change", renderPlacement);
+  $("place-run").addEventListener("click", (ev) => runFromPlacement(ev.target));
+  for (const ev of ["input", "change"]) $("place-form").addEventListener(ev, () => { $("place-form").dataset.editing = "1"; });
+  $("place-form").addEventListener("submit", (ev) => ev.preventDefault());
+  $("pf-apply").addEventListener("click", () => {
+    try { setCons(S.place.sel, readPlaceForm()); } catch (e) { toast(e.message, "bad"); }
+  });
+  $("pf-clear").addEventListener("click", () => setCons(S.place.sel, {}));
+  $("pf-unlock").addEventListener("click", () => unlock(S.place.sel));
+  $("pf-pin").addEventListener("click", () => pinHere(S.place.sel));
+  $("pf-arm").addEventListener("click", () => {
+    S.place.armed = !S.place.armed;
+    S.place.armRot = $("place-form").elements.rot.value || (S.place.cons[S.place.sel] || {}).rot || 0;
+    renderPlacement();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && S.active === "place" && S.place && S.place.armed) { S.place.armed = false; renderPlacement(); }
+  });
+}
+
+// ------------------------------------------------------------------ 4. options & run
 function form() { return $("options").elements; }
 
 function showOptions() {
@@ -306,7 +558,7 @@ function showOptions() {
   f.time_limit.value = o.time_limit ?? "";
   f.max_size.value = o.max_size || o.max_size_mm || "";
   f.size_unit.value = o.max_size_mm ? "mm" : "holes";
-  for (const k of ["no_bus", "no_rotate", "allow_oversize"]) f[k].checked = !!o[k];
+  for (const k of ["no_bus", "no_rotate", "allow_oversize", "allow_unrouted"]) f[k].checked = !!o[k];
   f.inference.value = o.inference;
   f.inference.querySelector('option[value="claude"]').disabled = !S.info.claude.usable;
   updateSizeHint();
@@ -321,7 +573,8 @@ function readOptions() {
   return L.buildOptions({
     title: f.title.value, effort: f.effort.value, seeds: f.seeds.value, time_limit: f.time_limit.value,
     max_size: f.max_size.value, size_unit: f.size_unit.value, no_bus: f.no_bus.checked,
-    no_rotate: f.no_rotate.checked, allow_oversize: f.allow_oversize.checked, inference: f.inference.value,
+    no_rotate: f.no_rotate.checked, allow_oversize: f.allow_oversize.checked,
+    allow_unrouted: f.allow_unrouted.checked, inference: f.inference.value,
   });
 }
 
@@ -374,9 +627,20 @@ function finished(j) {
         "Give at least that size, or tick “allow oversize” to write that layout anyway.") : null,
       el("div", { class: "small" }, "Nothing was written (the previous result, if any, is kept)."));
     err.hidden = false;
+  } else if (j.state === "constraints" && j.report) {
+    const c = j.report.constraints || {};
+    err.replaceChildren(el("b", {}, "Exit code 4: the placement constraints can't be met."),
+      (c.errors || []).length ? el("ul", {}, c.errors.map((e) => el("li", {}, e))) : el("div", {}, (c.reason || "") + "."),
+      c.unconstrained ? el("div", {}, `Without the constraints, a quick search routes everything on a ${c.unconstrained} board: move or unlock some parts.`) : null,
+      el("div", { class: "small" }, "Nothing was written (the previous result, if any, is kept). Fix them in the Placement tab."));
+    err.hidden = false;
   } else if (j.state === "error" || j.state === "failed") {
     err.textContent = `${j.message}${j.exit_code != null ? ` (exit code ${j.exit_code})` : ""}. See the log below.`;
     err.hidden = false;
+  }
+  if (S.active === "place") {
+    $("place-conflicts").replaceChildren(...(err.hidden ? [] : [el("div", { class: "msg bad" }, ...[...err.childNodes].map((n) => n.cloneNode(true)))]));
+    if (j.state === "done" || j.state === "failed") guarded(() => loadPlacement());
   }
   if (j.state === "done" || j.state === "failed") {
     S.result = null;
@@ -386,13 +650,14 @@ function finished(j) {
 }
 
 function renderJob() {
-  const j = S.job, st = $("job-status");
+  const j = S.job, st = $("job-status"), pst = $("place-job");
   const running = j && j.state === "running";
-  $("run").disabled = running; $("cancel").disabled = !running;
-  if (!j) { st.textContent = ""; st.className = "status"; return; }
+  $("run").disabled = running; $("cancel").disabled = !running; $("place-run").disabled = running;
+  if (!j) { st.textContent = pst.textContent = ""; st.className = pst.className = "status"; return; }
   const d = L.describeJob(j);
-  st.className = "status " + d.cls;
-  st.textContent = `${d.text} ${L.formatSeconds(j.elapsed)}` + (running ? " (the largest example takes about 26 s at effort 4)" : "");
+  st.className = pst.className = "status " + d.cls;
+  pst.textContent = `${d.text} ${L.formatSeconds(j.elapsed)}`;
+  st.textContent = pst.textContent + (running ? " (the largest example takes about 26 s at effort 4)" : "");
 }
 
 async function cancel(btn) {
@@ -400,7 +665,7 @@ async function cancel(btn) {
   await guarded(async () => { S.job = await api("POST", `jobs/${encodeURIComponent(S.job.id)}/cancel`); renderJob(); }, btn);
 }
 
-// ------------------------------------------------------------------ 4. results
+// ------------------------------------------------------------------ 5. results
 async function loadResult() {
   let res = null;
   try { res = await api("GET", `projects/${pq()}/result`); }
@@ -443,6 +708,7 @@ function showStep(n) {
 
 // ------------------------------------------------------------------ wiring
 function wire() {
+  wirePlacement();
   $("upload").addEventListener("change", async (ev) => {
     const f = ev.target.files[0];
     ev.target.value = "";
@@ -470,7 +736,7 @@ function wire() {
     if (ev.key === "ArrowLeft") showStep(S.step - 1);
     if (ev.key === "ArrowRight") showStep(S.step + 1);
   });
-  window.addEventListener("beforeunload", (ev) => { if (Object.keys(S.edits).length) ev.preventDefault(); });
+  window.addEventListener("beforeunload", (ev) => { if (Object.keys(S.edits).length || placeDirty()) ev.preventDefault(); });
 }
 
 async function init() {

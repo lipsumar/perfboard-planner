@@ -152,6 +152,48 @@ for (const a of links) {
 }
 step("downloads: " + links.map((a) => a.textContent.trim()).join(", "));
 
+// 7b. placement tab: lock a part by clicking the grid, save, run, pin another part here
+click([...$("tabs").children].find((b) => /Placement/.test(b.textContent)));
+await until("placement tab", () => visible("tab-place") && $("place-table").querySelectorAll("tbody tr").length === 3);
+assert.ok($("place-svg").querySelectorAll("rect.hit").length > 20, "grid of holes drawn");
+assert.ok($("place-svg").querySelectorAll("g.fp.ghost").length === 3, "last result shown as ghosts");
+click($("place-table").querySelector('tr[data-ref="R1"] button'));
+assert.ok(!$("place-form").hidden);
+assert.match($("pf-title").textContent, /^R1/);
+const pf = $("place-form").elements;
+setInput(pf.rot, "90");
+click($("pf-arm"));
+assert.match($("place-hint").textContent, /Click the hole for pad 1 of R1/);
+click($("place-svg").querySelector('rect.hit[data-x="3"][data-y="1"]'));
+assert.match($("place-table").querySelector('tr[data-ref="R1"]').textContent, /locked at D2 \(3, 1\), 90°/);
+assert.ok($("place-svg").querySelector('g.fp.locked[data-ref="R1"]'), "locked part drawn");
+assert.ok(!$("place-save").disabled);
+// a soft constraint from the form
+click($("place-table").querySelector('tr[data-ref="J1"] button'));
+setInput(pf.edge, "left"); setInput(pf.within, "0");
+click($("pf-apply"));
+assert.match($("place-table").querySelector('tr[data-ref="J1"]').textContent, /left edge/);
+click($("place-save"));
+await until("saved", () => $("place-save").disabled && /2 part\(s\) constrained/.test($("place-dirty").textContent));
+const saved = await (await fetch(BASE + `/api/projects/${w.location.hash.match(/p=([^&]+)/)[1]}/source/constraints`)).text();
+assert.deepEqual(JSON.parse(saved).parts.R1, { at: [3, 1], rot: 90 });
+step("placement: R1 locked by clicking a hole, J1 on the left edge, saved to the constraints file");
+click($("place-run"));
+await until("placement run done, result reloaded", () => /Done/.test($("place-job").textContent) &&
+  /D2 90°/.test($("place-table").querySelector('tr[data-ref="R1"]').textContent), 90000);
+assert.equal($("place-svg").querySelectorAll("g.fp.ghost").length, 2);
+// pin D1 where the planner put it, then unlock R1
+click($("place-table").querySelector('tr[data-ref="D1"] td.actions button'));
+assert.match($("place-table").querySelector('tr[data-ref="D1"]').textContent, /locked at/);
+click($("place-table").querySelector('tr[data-ref="R1"] td.actions button'));
+assert.doesNotMatch($("place-table").querySelector('tr[data-ref="R1"]').textContent, /locked/);
+click($("place-save"));
+await until("saved again", () => $("place-save").disabled);
+step("placement run honoured the lock; D1 pinned from the result, R1 unlocked");
+click([...$("tabs").children].find((b) => /Results/.test(b.textContent)));
+await until("results with constraints", () => visible("result") && /Placement constraints/.test($("result-notes").textContent));
+step("results: " + $("result-notes").textContent.slice(0, 100));
+
 // 8. cancel a long run
 click($("tab-load") && [...$("tabs").children][0]);
 await until("load tab", () => visible("tab-load"));

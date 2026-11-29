@@ -90,6 +90,7 @@ export function buildOptions(f) {
     no_bus: !!f.no_bus,
     no_rotate: !!f.no_rotate,
     allow_oversize: !!f.allow_oversize,
+    allow_unrouted: !!f.allow_unrouted,
     title: String(f.title ?? "").trim(),
     inference: f.inference || "auto",
     max_size: "",
@@ -127,6 +128,7 @@ export const JOB_TEXT = {
   done: ["ok", "Done: the layout passed the connectivity check."],
   failed: ["bad", "The layout was written, but it FAILED the connectivity check."],
   oversize: ["bad", "No layout fits the maximum board size (exit code 3)."],
+  constraints: ["bad", "The placement constraints can't be met (exit code 4)."],
   cancelled: ["warn", "Cancelled."],
   error: ["bad", "The layout stopped with an error."],
 };
@@ -167,7 +169,126 @@ export function resultNotes(result) {
     else notes.push(["bad", `Does NOT fit the ${a}×${b} limit: ${r.reason}. Written anyway because “allow oversize” is on.`]);
   }
   if (r.bus) notes.push(["info", `A ${r.bus[0]} rail runs along the ${r.bus[1]} edge.`]);
+  const c = r.constraints;
+  if (c && c.items) {
+    const missed = c.items.filter((i) => !i.ok);
+    notes.push([missed.length ? (c.hard_ok ? "warn" : "bad") : "ok",
+      `Placement ${(c.summary || "constraints").replace(/^constraints: /, "constraints: ")}` +
+      (missed.length ? ` Not met: ${missed.map((i) => `${i.ref} ${i.kind} (${i.detail})`).join("; ")}.` : "")]);
+  }
   return notes;
+}
+
+// ------------------------------------------------------------------ placement constraints
+// Coordinates are board holes, 0-based, seen from the top: column 0 = left edge, row 0 = top.
+export const ROTATIONS = [0, 90, 180, 270];
+export const EDGES = ["left", "right", "top", "bottom"];
+
+// (4, 3) -> "E4", like the build guide.
+export function holeName(x, y) {
+  let col = "", n = x + 1;
+  while (n > 0) { const r = (n - 1) % 26; col = String.fromCharCode(65 + r) + col; n = Math.floor((n - 1) / 26); }
+  return `${col}${y + 1}`;
+}
+
+function shiftShape(b, x, y) {
+  return b[0] === "circle" ? ["circle", b[1] + x, b[2] + y, b[3]] : ["rect", b[1] + x, b[2] + y, b[3] + x, b[4] + y];
+}
+
+// A part's footprint (server geometry: per rotation, pads relative to pad 1) placed with
+// pad 1 at (x, y): {pads: [[name, x, y]...], body: shape}.
+export function placeGeom(geom, x, y, rot) {
+  const g = geom[((rot || 0) / 90) % 4];
+  return { pads: g.pads.map(([k, dx, dy]) => [k, x + dx, y + dy]), body: shiftShape(g.body, x, y) };
+}
+
+// Hole-rounded extent [x0, y0, x1, y1] of a placed footprint (pads and body).
+export function placedExtent(p) {
+  const b = p.body;
+  const [bx0, by0, bx1, by1] = b[0] === "circle" ? [b[1] - b[3], b[2] - b[3], b[1] + b[3], b[2] + b[3]] : b.slice(1);
+  const xs = p.pads.map((q) => q[1]), ys = p.pads.map((q) => q[2]);
+  return [Math.floor(Math.min(bx0, ...xs) + 0.5), Math.floor(Math.min(by0, ...ys) + 0.5),
+    Math.ceil(Math.max(bx1, ...xs) - 0.5), Math.ceil(Math.max(by1, ...ys) - 0.5)];
+}
+
+export function isLocked(c) { return !!(c && Array.isArray(c.at)); }
+
+// One-line summary of a constraint entry.
+export function describeConstraint(c) {
+  if (!c) return "free";
+  const bits = [];
+  if (isLocked(c)) bits.push(`locked at ${holeName(c.at[0], c.at[1])} (${c.at[0]}, ${c.at[1]}), ${c.rot || 0}°`);
+  else if (c.rot != null) bits.push(`rotation ${c.rot}°`);
+  if (c.span != null) bits.push(c.span === 1 ? "upright" : `span ${c.span}`);
+  if (c.mount) bits.push(c.mount);
+  if (c.edge) bits.push(`${c.edge} edge${(c.within ?? 1) === 0 ? "" : ` ≤ ${c.within ?? 1}`}`);
+  if (c.region) bits.push(`in ${holeName(c.region[0], c.region[1])}–${holeName(c.region[2], c.region[3])}`);
+  if (c.near) bits.push(`near ${c.near} ≤ ${c.distance ?? 3}`);
+  return bits.join(" · ") || "free";
+}
+
+// "0,0, 5,4" -> [0, 0, 5, 4]; "" -> null.
+export function parseRegion(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return null;
+  const v = t.split(/[\s,;]+/).filter(Boolean);
+  if (v.length !== 4 || v.some((s) => !/^\d+$/.test(s))) throw new Error("region: four whole numbers col0, row0, col1, row1");
+  const [x0, y0, x1, y1] = v.map(Number);
+  if (x1 < x0 || y1 < y0) throw new Error("region: the second corner must be right of and below the first");
+  return [x0, y0, x1, y1];
+}
+
+export function formatRegion(r) { return r ? r.join(", ") : ""; }
+
+// Constraint entry from the form's raw values; {} = no constraint. Throws on bad input.
+export function constraintFromForm(f) {
+  const c = {};
+  const whole = (v, what, min = 0) => {
+    const s = String(v ?? "").trim();
+    if (!/^\d+$/.test(s) || Number(s) < min) throw new Error(`${what}: a whole number ≥ ${min}`);
+    return Number(s);
+  };
+  if (f.locked) {
+    c.at = [whole(f.col, "column"), whole(f.row, "row")];
+    c.rot = f.rot === "" || f.rot == null ? 0 : Number(f.rot);
+  } else if (f.rot !== "" && f.rot != null) c.rot = Number(f.rot);
+  if (String(f.span ?? "").trim()) c.span = whole(f.span, "span", 1);
+  if (f.mount) c.mount = f.mount;
+  if (f.edge) { c.edge = f.edge; c.within = String(f.within ?? "").trim() ? whole(f.within, "within") : 1; }
+  const rg = parseRegion(f.region);
+  if (rg) c.region = rg;
+  if (f.near) { c.near = f.near; c.distance = String(f.distance ?? "").trim() ? whole(f.distance, "distance", 1) : 3; }
+  if (String(f.note ?? "").trim()) c.note = String(f.note).trim().slice(0, 200);
+  return c;
+}
+
+export function formFromConstraint(c) {
+  c = c || {};
+  return {
+    locked: isLocked(c), col: isLocked(c) ? String(c.at[0]) : "", row: isLocked(c) ? String(c.at[1]) : "",
+    rot: c.rot != null ? String(c.rot) : "", span: c.span != null ? String(c.span) : "", mount: c.mount || "",
+    edge: c.edge || "", within: c.edge ? String(c.within ?? 1) : "", region: formatRegion(c.region),
+    near: c.near || "", distance: c.near ? String(c.distance ?? 3) : "", note: c.note || "",
+  };
+}
+
+// Lock a part where the last result put it (and its lead span, so the footprint matches).
+export function pinFromResult(existing, resultPart, part) {
+  const c = { ...(existing || {}), at: [resultPart.x, resultPart.y], rot: resultPart.rot };
+  if (part && part.axial && part.span_choices.length > 1 && !c.mount) c.span = resultPart.span;
+  return c;
+}
+
+// Constraint entries without empty ones, for saving / comparing.
+export function cleanConstraints(cons) {
+  const out = {};
+  for (const [ref, c] of Object.entries(cons || {})) if (c && Object.keys(c).length) out[ref] = c;
+  return out;
+}
+
+export function sameConstraints(a, b) {
+  const norm = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, Object.keys(o[k]).sort().map((q) => [q, o[k][q]])]));
+  return norm(cleanConstraints(a)) === norm(cleanConstraints(b));
 }
 
 export function clampStep(n, total) {
