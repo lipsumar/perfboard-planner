@@ -1,5 +1,8 @@
 # Web UI: JSON API
 
+Start it with `perfboard ui --open` (`uv run perfboard ui --open` from a clone, no venv needed;
+`uv run --extra claude perfboard ui` with the Anthropic client; see the README's Setup section).
+
 `perfboard ui` serves the page (`perfboard/ui/static/`), the manual editor at `/editor`, and a JSON API under `/api/`. The page
 calls only this API. The API calls the existing pipeline (`perfboard/ui/workspace.py`), and a
 layout run is the CLI itself, `python -m perfboard layout ... --report report.json -v`, started

@@ -27,6 +27,43 @@ See [`docs/design.md`](docs/design.md) for the physical model, the algorithms, a
 
 Python ≥ 3.10. There are no runtime dependencies for the offline mode.
 
+### With uv (simplest)
+
+[uv](https://docs.astral.sh/uv/) needs no manual venv: from a fresh clone, the first `uv run`
+creates `.venv`, installs the project (with the `perfboard` command) and the `dev` group
+(pytest), pinned by the committed `uv.lock`. It also fetches a suitable Python if yours is
+older than 3.10.
+
+```bash
+uv run perfboard ui --open                          # the web UI (+ manual editor)
+uv run perfboard layout examples/astable_555.net -o out/555
+uv run python -m perfboard check out/555/layout.json examples/astable_555.net
+uv run --extra claude perfboard ui --open           # with the Anthropic client (Claude inference;
+                                                    #   the key comes from ANTHROPIC_API_KEY)
+uv run pytest -q                                    # the tests
+```
+
+Without cloning, or to run it from anywhere, `uvx` builds the tool into a throwaway
+environment:
+
+```bash
+uvx --from /path/to/perfboard-planner perfboard ui --open      # a local checkout
+uvx --from git+<repository URL> perfboard layout my.net -o out  # straight from git
+uvx --from "perfboard-planner[claude] @ /path/to/perfboard-planner" perfboard ui   # with Claude
+```
+
+Installed this way the UI's list of built-in examples is empty, because the `examples/` folder
+is not part of the package. Upload your own netlist, or use `uv run` from a clone. `uv tool
+install /path/to/perfboard-planner` puts a permanent `perfboard` command on your PATH.
+
+What makes this work in `pyproject.toml`: a `[build-system]` (setuptools, so uv installs the
+project rather than treating it as a bare script folder), `requires-python = ">=3.10"`, the
+console script `[project.scripts] perfboard = "perfboard.cli:main"`, the optional extra
+`claude = ["anthropic>=0.80"]`, a `[dependency-groups] dev = ["pytest"]` that `uv run` installs by
+default, and package data for the UI's static files (`perfboard.ui = ["static/*"]`).
+
+### With pip and a venv
+
 ```bash
 python3 -m venv .venv                     # if ensurepip is missing: python3 -m venv --without-pip .venv
 .venv/bin/python -m pip install pytest    #   then: python3 -m pip --python .venv/bin/python install pytest
@@ -39,7 +76,7 @@ For using the tool without the command line, there is a small local web UI. It n
 beyond Python's standard library, has no build step and no CDN, and works offline:
 
 ```bash
-.venv/bin/python -m perfboard ui --open        # or: python3 -m perfboard ui --port 8765
+.venv/bin/python -m perfboard ui --open        # or: python3 -m perfboard ui --port 8765, or: uv run perfboard ui --open
 # perfboard UI on http://127.0.0.1:8765/  (workspace: ./perfboard-workspace)
 ```
 

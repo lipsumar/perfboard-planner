@@ -2,6 +2,9 @@
 
 - Python, stdlib-only at runtime; `anthropic` is optional (lazy import). Venv: `.venv` (created with
   `--without-pip`; install with `python3 -m pip --python .venv/bin/python install ...`).
+- uv: `uv run perfboard ui` works from a fresh clone (pyproject has [build-system], [dependency-groups]
+  dev, extra `claude`; uv.lock committed). Don't `uv run` inside this repo's hand-made .venv casually
+  (uv sync would manage it). uv binary for tests: tools/uv/uv (git-ignored).
 - Tests: `.venv/bin/python -m pytest -q`. Every example layout must pass `perfboard.checker.check`.
 - Regenerate examples: `scripts/render_examples.sh` (outputs committed in `examples/out/`).
 - Design decisions and the physical model live in `docs/design.md` (keep it in sync).

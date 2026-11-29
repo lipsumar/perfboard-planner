@@ -5,7 +5,7 @@ tool knowing the perfboard physics. It sits next to the automatic planner and re
 the same files, so you can start from an automatic result and finish by hand, or build the board
 by hand and run the checker on it.
 
-Open it from the web UI (`perfboard ui`, then **Manual editor →** in the header once a project is
+Open it from the web UI (`perfboard ui`, or `uv run perfboard ui --open` from a clone, then **Manual editor →** in the header once a project is
 open), or go to `http://127.0.0.1:8765/editor#p=<project id>` directly.
 
 ![Leg targets on a transistor](img/editor_leg_targets.png)

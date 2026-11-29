@@ -1,12 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "perfboard-planner"
 version = "0.1.0"
 description = "Plan buildable perfboard layouts (leg bends, solder bridges, wires, jumpers) from a KiCad netlist"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
 claude = ["anthropic>=0.80"]
+dev = ["pytest"]
+
+# `uv run` installs these by default (dev tools, not needed to use the tool)
+[dependency-groups]
 dev = ["pytest"]
 
 [project.scripts]
