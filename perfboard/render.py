@@ -82,9 +82,10 @@ def _part_body(pp, view: _View, faint=False, highlight=False) -> str:
                        f'stroke="{stroke}" stroke-width="2"/>')
     elif b[0] == "to92":
         cx, r = b[1] * P, b[3] * P
-        out.append(f'<path d="M {cx - r * 1.15} {0.35 * P} L {cx + r * 1.15} {0.35 * P} '
-                   f'A {r * 1.2} {r * 1.2} 0 0 0 {cx - r * 1.15} {0.35 * P} Z" fill="#2b2b2b" '
-                   f'fill-opacity="0.9" stroke="{stroke}" stroke-width="{sw}"/>')
+        # same extent as the collision rect: flat face at +0.35, back at -0.75
+        out.append(f'<path d="M {cx - r} {0.35 * P} L {cx + r} {0.35 * P} '
+                   f'A {r} {1.1 * P} 0 0 0 {cx - r} {0.35 * P} Z" fill="#2b2b2b" '
+                   f'fill-opacity="0.85" stroke="{stroke}" stroke-width="{sw}"/>')
     out.append("</g>")
     return "".join(out)
 
@@ -94,15 +95,15 @@ def _part_labels(pp, view: _View, netlist: Netlist) -> str:
     xs = [view.px(*h)[0] for h in pads.values()]
     ys = [view.px(*h)[1] for h in pads.values()]
     cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
-    if len(pads) >= 8:
-        cy = min(ys) - 0.0
     val = netlist.components[pp.ref].value
-    out = [f'<text x="{cx}" y="{cy - 9}" class="ref">{_esc(pp.ref)}</text>']
     if view.side == "top":
-        out.append(f'<text x="{cx}" y="{cy + 16}" class="val">{_esc(val)}</text>')
+        out = [f'<text x="{cx}" y="{cy - 1}" class="ref">{_esc(pp.ref)}</text>',
+               f'<text x="{cx}" y="{cy + 9.5}" class="val">{_esc(val)}</text>']
+    else:
+        out = [f'<text x="{cx}" y="{cy + 4}" class="ref">{_esc(pp.ref)}</text>']
         for pad, h in pads.items():
             lab = pp.spec.pin_labels.get(pad)
-            if pad == "1" or lab:
+            if lab or (pad == "1" and len(pads) >= 3):
                 x, y = view.px(*h)
                 txt = lab or "1"
                 out.append(f'<text x="{x + 7}" y="{y - 6}" class="pin">{_esc(txt)}</text>')
@@ -146,7 +147,7 @@ def render_svg(layout: Layout, netlist: Netlist, side: str = "top", visible=None
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w * scale:.0f}" '
          f'height="{h * scale:.0f}" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">',
          "<style>.ref{font-size:11px;font-weight:700;text-anchor:middle;fill:#1d1d1d;paint-order:stroke;"
-         "stroke:#fff;stroke-width:3px}.val{font-size:9.5px;text-anchor:middle;fill:#333;paint-order:stroke;"
+         "stroke:#fff;stroke-width:3px}.val{font-size:8.5px;text-anchor:middle;fill:#333;paint-order:stroke;"
          "stroke:#fff;stroke-width:3px}.pin{font-size:9px;font-weight:700;fill:#b00020;paint-order:stroke;"
          "stroke:#fff;stroke-width:2.5px}.lbl{font-size:10px;fill:#6b6252;text-anchor:middle}</style>"]
     if title:

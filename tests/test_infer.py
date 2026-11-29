@@ -150,3 +150,10 @@ def test_make_inferrer_without_key_is_offline(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert isinstance(make_inferrer("auto"), ClaudeInferrer)
     assert isinstance(make_inferrer("heuristic"), HeuristicInferrer)
+
+
+def test_unpolarized_capacitor_is_not_electrolytic():
+    c = infer_heuristic(comp("C3", "100nF", "C", desc="Unpolarized capacitor"))
+    assert c.kind == "capacitor" and not c.polarized
+    c = infer_heuristic(comp("C4", "10uF", "C", desc="Polarized capacitor"))
+    assert c.kind == "electrolytic"

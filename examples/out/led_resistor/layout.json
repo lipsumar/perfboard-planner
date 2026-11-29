@@ -1,0 +1,204 @@
+{
+ "width": 7,
+ "height": 5,
+ "parts": [
+  {
+   "ref": "J1",
+   "x": 4,
+   "y": 2,
+   "rot": 90,
+   "pads": {
+    "1": "E3",
+    "2": "E4"
+   },
+   "spec": {
+    "ref": "J1",
+    "kind": "connector",
+    "package": "sip",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 0,
+    "reach_per_pin": {},
+    "height": 5,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "pin header, 2.54 mm",
+    "source": "heuristic",
+    "confidence": "medium",
+    "confirmed": false,
+    "fingerprint": "PWR|Connector_Generic:Conn_01x02||pins=1,2"
+   }
+  },
+  {
+   "ref": "R1",
+   "x": 5,
+   "y": 1,
+   "rot": 180,
+   "pads": {
+    "1": "F2",
+    "2": "B2"
+   },
+   "spec": {
+    "ref": "R1",
+    "kind": "resistor",
+    "package": "axial",
+    "pins": 2,
+    "span": 4,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 4,
+    "reach_per_pin": {},
+    "height": 1,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "330|Device:R||pins=1,2"
+   }
+  },
+  {
+   "ref": "D1",
+   "x": 2,
+   "y": 3,
+   "rot": 270,
+   "pads": {
+    "1": "C4",
+    "2": "C3"
+   },
+   "spec": {
+    "ref": "D1",
+    "kind": "led",
+    "package": "radial",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 5.0,
+    "reach": 3,
+    "reach_per_pin": {},
+    "height": 3,
+    "polarized": true,
+    "pin_labels": {
+     "1": "K",
+     "2": "A"
+    },
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "5 mm LED; KiCad LED pin 1 = cathode (short leg, flat side)",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "LED red|Device:LED||pins=1,2"
+   }
+  }
+ ],
+ "conductors": [
+  {
+   "kind": "leg",
+   "net": "VCC",
+   "pin": [
+    "R1",
+    "1"
+   ],
+   "path": [
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   "holes": [
+    "F2",
+    "F3",
+    "E3"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "N_LED",
+   "pin": [
+    "D1",
+    "2"
+   ],
+   "path": [
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "holes": [
+    "C3",
+    "C2",
+    "B2"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "D1",
+    "1"
+   ],
+   "path": [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   "holes": [
+    "C4",
+    "D4",
+    "E4"
+   ]
+  }
+ ],
+ "unrouted": [],
+ "stats": {
+  "board": "7 x 5 holes (17.8 x 12.7 mm)",
+  "width": 7,
+  "height": 5,
+  "leg_bends": 3,
+  "solder_bridges": 0,
+  "bare_wires": 0,
+  "bare_wire_length": 0,
+  "jumpers": 0,
+  "jumper_length": 0
+ },
+ "check": {
+  "ok": true,
+  "missing": [],
+  "shorts": [],
+  "rule_errors": [],
+  "warnings": []
+ }
+}

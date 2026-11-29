@@ -41,7 +41,7 @@ class _Part:
 
 
 def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
-          iterations: int | None = None) -> dict[str, tuple[int, int, int]]:
+          iterations: int | None = None, area_w: float = AREA_W) -> dict[str, tuple[int, int, int]]:
     """Returns ref -> (x, y, rot); coordinates are shifted so that every pad and
     body is at x, y >= 0 (body edges may sit up to half a pitch before a hole)."""
     rng = random.Random(seed)
@@ -74,7 +74,10 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             if o == r:
                 continue
             key = frozenset((r, o))
-            if parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1]):
+            ba, bb = geo[r][2], geo[o][2]
+            if ba[2] < bb[0] or bb[2] < ba[0] or ba[3] < bb[1] or bb[3] < ba[1]:
+                conflicts.discard(key)
+            elif parts_conflict(geo[r][0], geo[r][1], geo[o][0], geo[o][1]):
                 conflicts.add(key)
             else:
                 conflicts.discard(key)
@@ -89,12 +92,22 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
         return x + dx, y + dy
 
     def hpwl(i):
-        xs, ys = [], []
-        for ref, pin in nets[i]:
-            x, y = pin_xy(ref, pin)
-            xs.append(x)
-            ys.append(y)
-        return (max(xs) - min(xs)) + (max(ys) - min(ys))
+        """Net length estimate: rectilinear minimum spanning tree over the pins."""
+        pts = [pin_xy(ref, pin) for ref, pin in nets[i]]
+        if len(pts) == 2:
+            (x0, y0), (x1, y1) = pts
+            return abs(x0 - x1) + abs(y0 - y1)
+        best = {j: abs(pts[0][0] - p[0]) + abs(pts[0][1] - p[1]) for j, p in enumerate(pts[1:], 1)}
+        total = 0
+        while best:
+            j = min(best, key=best.get)
+            total += best.pop(j)
+            pj = pts[j]
+            for k in best:
+                d = abs(pj[0] - pts[k][0]) + abs(pj[1] - pts[k][1])
+                if d < best[k]:
+                    best[k] = d
+        return total
 
     def area():
         x0 = min(g[2][0] for g in geo.values())
@@ -106,7 +119,7 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
     net_len = [hpwl(i) for i in range(len(nets))]
 
     def total():
-        return sum(net_len) + CONFLICT_W * len(conflicts) + AREA_W * area()
+        return sum(net_len) + CONFLICT_W * len(conflicts) + area_w * area()
 
     cost = total()
     n_iter = iterations or min(50000, 2500 * len(refs))

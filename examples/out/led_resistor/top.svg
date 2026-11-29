@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 172" width="224" height="172" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<style>.ref{font-size:11px;font-weight:700;text-anchor:middle;fill:#1d1d1d;paint-order:stroke;stroke:#fff;stroke-width:3px}.val{font-size:8.5px;text-anchor:middle;fill:#333;paint-order:stroke;stroke:#fff;stroke-width:3px}.pin{font-size:9px;font-weight:700;fill:#b00020;paint-order:stroke;stroke:#fff;stroke-width:2.5px}.lbl{font-size:10px;fill:#6b6252;text-anchor:middle}</style>
+<title>led_resistor – top</title>
+<rect x="18.4" y="18.4" width="187.20000000000002" height="135.20000000000002" rx="6" fill="#e9dfc6" stroke="#b7a983"/>
+<text x="34" y="14.5" class="lbl">A</text>
+<text x="60" y="14.5" class="lbl">B</text>
+<text x="86" y="14.5" class="lbl">C</text>
+<text x="112" y="14.5" class="lbl">D</text>
+<text x="138" y="14.5" class="lbl">E</text>
+<text x="164" y="14.5" class="lbl">F</text>
+<text x="190" y="14.5" class="lbl">G</text>
+<text x="9.3" y="37.5" class="lbl">1</text>
+<text x="9.3" y="63.5" class="lbl">2</text>
+<text x="9.3" y="89.5" class="lbl">3</text>
+<text x="9.3" y="115.5" class="lbl">4</text>
+<text x="9.3" y="141.5" class="lbl">5</text>
+<circle cx="34" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="34" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="34" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="34" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="34" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="60" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="60" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="60" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="60" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="60" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="86" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="86" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="86" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="86" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="86" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="112" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="112" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="112" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="112" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="112" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="138" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="138" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="138" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="138" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="138" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="164" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="164" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="164" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="164" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="164" cy="138" r="2.6" fill="#cfc8b8"/>
+<circle cx="190" cy="34" r="2.6" fill="#cfc8b8"/>
+<circle cx="190" cy="60" r="2.6" fill="#cfc8b8"/>
+<circle cx="190" cy="86" r="2.6" fill="#cfc8b8"/>
+<circle cx="190" cy="112" r="2.6" fill="#cfc8b8"/>
+<circle cx="190" cy="138" r="2.6" fill="#cfc8b8"/>
+<g transform="translate(138,86) rotate(90)"><rect x="-13.0" y="-13.0" width="52.0" height="26.0" rx="2" fill="#f4efe4" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(164,60) rotate(180)"><line x1="0" y1="0" x2="104" y2="0" stroke="#888" stroke-width="2"/><rect x="19.755905511811022" y="-11.700000000000001" width="64.48818897637796" height="23.400000000000002" rx="7" fill="#d9c7a5" stroke="#5b5346" stroke-width="1.2"/></g>
+<g transform="translate(86,112) rotate(270)"><circle cx="13.0" cy="0.0" r="25.590551181102363" fill="#ffb3b3" fill-opacity="0.85" stroke="#5b5346" stroke-width="1.2"/><line x1="-8.751968503937007" y1="-12.795275590551181" x2="-8.751968503937007" y2="12.795275590551181" stroke="#5b5346" stroke-width="2"/></g>
+<circle cx="138" cy="86" r="3.6" fill="#3a3a3a"/>
+<circle cx="138" cy="112" r="3.6" fill="#3a3a3a"/>
+<circle cx="164" cy="60" r="3.6" fill="#3a3a3a"/>
+<circle cx="60" cy="60" r="3.6" fill="#3a3a3a"/>
+<circle cx="86" cy="112" r="3.6" fill="#3a3a3a"/>
+<circle cx="86" cy="86" r="3.6" fill="#3a3a3a"/>
+<text x="138.0" y="98.0" class="ref">J1</text><text x="138.0" y="108.5" class="val">PWR</text>
+<text x="112.0" y="59.0" class="ref">R1</text><text x="112.0" y="69.5" class="val">330</text>
+<text x="86.0" y="98.0" class="ref">D1</text><text x="86.0" y="108.5" class="val">LED red</text>
+</svg>

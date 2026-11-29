@@ -26,6 +26,7 @@ NEAR_FOREIGN_PIN = 0.8  # taking a hole next to another net's unrouted pin
 LOW_LIBERTY = 4.0
 LAST_LIBERTY = 60.0
 JUMPER_OVER_BODY = 1.5   # per quarter-pitch sample over a body
+JUMPER_OVER_LEAD = 4.0
 
 
 @dataclass
@@ -204,6 +205,8 @@ class Router:
             pt = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
             if any(point_in_shape(pt, sh, 0.0) for sh in self.shapes):
                 pen += JUMPER_OVER_BODY
+            if i % 4 == 0 and (round(pt[0]), round(pt[1])) in self.lead_holes:  # over a lead (top)
+                pen += JUMPER_OVER_LEAD
         for c in self.layout.conductors:  # don't stack jumpers along the same line
             if c.kind != "jumper":
                 continue

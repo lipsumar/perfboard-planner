@@ -12,6 +12,8 @@ from .parts import PartSpec
 from .placement import place
 from .router import net_orders, route, score
 
+AREA_WEIGHTS = (0.08, 0.02, 0.15, 0.04)
+
 
 @dataclass
 class PlanResult:
@@ -39,7 +41,9 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, random_or
     best = None
     tried = 0
     for seed in range(seeds):
-        placement = place(netlist, specs, seed=seed, iterations=iterations)
+        # Diversity: alternate between compact and roomier placements.
+        area_w = AREA_WEIGHTS[seed % len(AREA_WEIGHTS)]
+        placement = place(netlist, specs, seed=seed, iterations=iterations, area_w=area_w)
         rng = random.Random(1000 + seed)
         for margin in margins:
             parts, W, H = build_parts(netlist, specs, placement, margin)

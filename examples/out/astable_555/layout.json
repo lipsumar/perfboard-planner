@@ -1,0 +1,884 @@
+{
+ "width": 9,
+ "height": 12,
+ "parts": [
+  {
+   "ref": "U1",
+   "x": 5,
+   "y": 9,
+   "rot": 180,
+   "pads": {
+    "1": "F10",
+    "8": "C10",
+    "2": "F9",
+    "7": "C9",
+    "3": "F8",
+    "6": "C8",
+    "4": "F7",
+    "5": "C7"
+   },
+   "spec": {
+    "ref": "U1",
+    "kind": "ic",
+    "package": "dip",
+    "pins": 8,
+    "span": 4,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 0,
+    "reach_per_pin": {},
+    "height": 2,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "DIP-8 (use a socket); pins can't be bent",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "NE555P|Timer:NE555P||pins=1,2,3,4,5,6,7,8"
+   }
+  },
+  {
+   "ref": "R1",
+   "x": 1,
+   "y": 5,
+   "rot": 90,
+   "pads": {
+    "1": "B6",
+    "2": "B10"
+   },
+   "spec": {
+    "ref": "R1",
+    "kind": "resistor",
+    "package": "axial",
+    "pins": 2,
+    "span": 4,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 4,
+    "reach_per_pin": {},
+    "height": 1,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "1k|Device:R||pins=1,2"
+   }
+  },
+  {
+   "ref": "R2",
+   "x": 1,
+   "y": 10,
+   "rot": 0,
+   "pads": {
+    "1": "B11",
+    "2": "F11"
+   },
+   "spec": {
+    "ref": "R2",
+    "kind": "resistor",
+    "package": "axial",
+    "pins": 2,
+    "span": 4,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 4,
+    "reach_per_pin": {},
+    "height": 1,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "10k|Device:R||pins=1,2"
+   }
+  },
+  {
+   "ref": "R3",
+   "x": 6,
+   "y": 7,
+   "rot": 270,
+   "pads": {
+    "1": "G8",
+    "2": "G4"
+   },
+   "spec": {
+    "ref": "R3",
+    "kind": "resistor",
+    "package": "axial",
+    "pins": 2,
+    "span": 4,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 4,
+    "reach_per_pin": {},
+    "height": 1,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "1/4 W axial, lying flat, 10.16 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "470|Device:R||pins=1,2"
+   }
+  },
+  {
+   "ref": "C1",
+   "x": 6,
+   "y": 10,
+   "rot": 270,
+   "pads": {
+    "1": "G11",
+    "2": "G10"
+   },
+   "spec": {
+    "ref": "C1",
+    "kind": "electrolytic",
+    "package": "radial",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 5.0,
+    "reach": 3,
+    "reach_per_pin": {},
+    "height": 4,
+    "polarized": true,
+    "pin_labels": {
+     "1": "+",
+     "2": "-"
+    },
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "radial electrolytic, ~5.0 mm body; pin 1 = +",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "10uF|Device:C_Polarized||pins=1,2"
+   }
+  },
+  {
+   "ref": "C2",
+   "x": 3,
+   "y": 3,
+   "rot": 0,
+   "pads": {
+    "1": "D4",
+    "2": "E4"
+   },
+   "spec": {
+    "ref": "C2",
+    "kind": "capacitor",
+    "package": "radial",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 4.0,
+    "reach": 3,
+    "reach_per_pin": {},
+    "height": 2,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "ceramic/film radial, 2.54 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "10nF|Device:C||pins=1,2"
+   }
+  },
+  {
+   "ref": "C3",
+   "x": 4,
+   "y": 5,
+   "rot": 270,
+   "pads": {
+    "1": "E6",
+    "2": "E5"
+   },
+   "spec": {
+    "ref": "C3",
+    "kind": "capacitor",
+    "package": "radial",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 4.0,
+    "reach": 3,
+    "reach_per_pin": {},
+    "height": 2,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "ceramic/film radial, 2.54 mm",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "100nF|Device:C||pins=1,2"
+   }
+  },
+  {
+   "ref": "D1",
+   "x": 5,
+   "y": 2,
+   "rot": 0,
+   "pads": {
+    "1": "F3",
+    "2": "G3"
+   },
+   "spec": {
+    "ref": "D1",
+    "kind": "led",
+    "package": "radial",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 5.0,
+    "reach": 3,
+    "reach_per_pin": {},
+    "height": 3,
+    "polarized": true,
+    "pin_labels": {
+     "1": "K",
+     "2": "A"
+    },
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "5 mm LED; KiCad LED pin 1 = cathode (short leg, flat side)",
+    "source": "heuristic",
+    "confidence": "high",
+    "confirmed": false,
+    "fingerprint": "LED|Device:LED||pins=1,2"
+   }
+  },
+  {
+   "ref": "J1",
+   "x": 2,
+   "y": 5,
+   "rot": 270,
+   "pads": {
+    "1": "C6",
+    "2": "C5"
+   },
+   "spec": {
+    "ref": "J1",
+    "kind": "connector",
+    "package": "sip",
+    "pins": 2,
+    "span": 1,
+    "row_spacing": 3,
+    "body_mm": 0.0,
+    "reach": 0,
+    "reach_per_pin": {},
+    "height": 5,
+    "polarized": false,
+    "pin_labels": {},
+    "pin_map": {},
+    "custom_pins": {},
+    "notes": "pin header, 2.54 mm",
+    "source": "heuristic",
+    "confidence": "medium",
+    "confirmed": false,
+    "fingerprint": "9V|Connector_Generic:Conn_01x02||pins=1,2"
+   }
+  }
+ ],
+ "conductors": [
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "C3",
+    "2"
+   ],
+   "path": [
+    [
+     4,
+     4
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "holes": [
+    "E5",
+    "D5",
+    "C5"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "C2",
+    "2"
+   ],
+   "path": [
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "holes": [
+    "E4",
+    "E5"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "GND",
+   "pin": [
+    "D1",
+    "1"
+   ],
+   "path": [
+    [
+     5,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   "holes": [
+    "F3",
+    "E3",
+    "E4"
+   ]
+  },
+  {
+   "kind": "wire",
+   "net": "GND",
+   "pin": null,
+   "path": [
+    [
+     5,
+     9
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     7,
+     7
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     7,
+     5
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "holes": [
+    "F10",
+    "G10",
+    "H10",
+    "H9",
+    "H8",
+    "H7",
+    "H6",
+    "H5",
+    "G5",
+    "F5",
+    "E5"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "OUT",
+   "pin": [
+    "R3",
+    "1"
+   ],
+   "path": [
+    [
+     6,
+     7
+    ],
+    [
+     5,
+     7
+    ]
+   ],
+   "holes": [
+    "G8",
+    "F8"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "LED_A",
+   "pin": [
+    "R3",
+    "2"
+   ],
+   "path": [
+    [
+     6,
+     3
+    ],
+    [
+     6,
+     2
+    ]
+   ],
+   "holes": [
+    "G4",
+    "G3"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "DIS",
+   "pin": [
+    "R2",
+    "1"
+   ],
+   "path": [
+    [
+     1,
+     10
+    ],
+    [
+     1,
+     9
+    ]
+   ],
+   "holes": [
+    "B11",
+    "B10"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "DIS",
+   "pin": [
+    "R1",
+    "2"
+   ],
+   "path": [
+    [
+     1,
+     9
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     2,
+     8
+    ]
+   ],
+   "holes": [
+    "B10",
+    "B9",
+    "C9"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "CV",
+   "pin": [
+    "C2",
+    "1"
+   ],
+   "path": [
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "holes": [
+    "D4",
+    "C4",
+    "B4",
+    "A4"
+   ]
+  },
+  {
+   "kind": "wire",
+   "net": "CV",
+   "pin": null,
+   "path": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     6
+    ],
+    [
+     1,
+     6
+    ],
+    [
+     2,
+     6
+    ]
+   ],
+   "holes": [
+    "A4",
+    "A5",
+    "A6",
+    "A7",
+    "B7",
+    "C7"
+   ]
+  },
+  {
+   "kind": "wire",
+   "net": "THR",
+   "pin": null,
+   "path": [
+    [
+     5,
+     8
+    ],
+    [
+     4,
+     8
+    ],
+    [
+     3,
+     8
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     2,
+     7
+    ]
+   ],
+   "holes": [
+    "F9",
+    "E9",
+    "D9",
+    "D8",
+    "C8"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "THR",
+   "pin": [
+    "R2",
+    "2"
+   ],
+   "path": [
+    [
+     5,
+     10
+    ],
+    [
+     4,
+     10
+    ],
+    [
+     4,
+     9
+    ],
+    [
+     4,
+     8
+    ]
+   ],
+   "holes": [
+    "F11",
+    "E11",
+    "E10",
+    "E9"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "THR",
+   "pin": [
+    "C1",
+    "1"
+   ],
+   "path": [
+    [
+     6,
+     10
+    ],
+    [
+     5,
+     10
+    ]
+   ],
+   "holes": [
+    "G11",
+    "F11"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "VCC",
+   "pin": [
+    "R1",
+    "1"
+   ],
+   "path": [
+    [
+     1,
+     5
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "holes": [
+    "B6",
+    "C6"
+   ]
+  },
+  {
+   "kind": "leg",
+   "net": "VCC",
+   "pin": [
+    "C3",
+    "1"
+   ],
+   "path": [
+    [
+     4,
+     5
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "holes": [
+    "E6",
+    "D6",
+    "C6"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     5,
+     6
+    ],
+    [
+     5,
+     5
+    ]
+   ],
+   "holes": [
+    "F7",
+    "F6"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     5,
+     5
+    ],
+    [
+     4,
+     5
+    ]
+   ],
+   "holes": [
+    "F6",
+    "E6"
+   ]
+  },
+  {
+   "kind": "wire",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     2,
+     9
+    ],
+    [
+     2,
+     10
+    ],
+    [
+     2,
+     11
+    ],
+    [
+     1,
+     11
+    ],
+    [
+     0,
+     11
+    ],
+    [
+     0,
+     10
+    ],
+    [
+     0,
+     9
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "holes": [
+    "C10",
+    "C11",
+    "C12",
+    "B12",
+    "A12",
+    "A11",
+    "A10",
+    "A9"
+   ]
+  },
+  {
+   "kind": "bridge",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "holes": [
+    "B6",
+    "B5"
+   ]
+  },
+  {
+   "kind": "jumper",
+   "net": "VCC",
+   "pin": null,
+   "path": [
+    [
+     0,
+     8
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "holes": [
+    "A9",
+    "B5"
+   ]
+  }
+ ],
+ "unrouted": [],
+ "stats": {
+  "board": "9 x 12 holes (22.9 x 30.5 mm)",
+  "width": 9,
+  "height": 12,
+  "leg_bends": 12,
+  "solder_bridges": 3,
+  "bare_wires": 4,
+  "bare_wire_length": 26,
+  "jumpers": 1,
+  "jumper_length": 5
+ },
+ "check": {
+  "ok": true,
+  "missing": [],
+  "shorts": [],
+  "rule_errors": [],
+  "warnings": []
+ }
+}

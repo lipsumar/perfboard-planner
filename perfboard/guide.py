@@ -7,9 +7,8 @@ from .layout import Layout
 from .netlist import Netlist
 from .parts import hole_name
 
-HEIGHT_NAMES = {1: "flat parts (resistors, diodes)", 2: "IC sockets / ICs",
-                3: "small upright parts", 4: "tall parts (electrolytics, TO-220)",
-                5: "connectors, pots, switches"}
+HEIGHT_NAMES = {1: "flat parts", 2: "low parts (IC sockets, small caps)",
+                3: "small upright parts", 4: "tall parts", 5: "connectors and controls"}
 
 
 @dataclass
@@ -87,9 +86,12 @@ def build_steps(layout: Layout, netlist: Netlist) -> list[Step]:
             lines.append("Polarized: double-check the orientation (pin labels above).")
         if spec.notes:
             lines.append(f"Note: {spec.notes}.")
-        if keep_long:
-            lines.append("Leave " + ", ".join(keep_long) + " long: they get bent on the back later. "
-                         "Solder the other pins and trim them.")
+        if keep_long and len(keep_long) == len(comp.pins):
+            lines.append("Leave all legs long: they get bent on the back later (step "
+                         "'Bend legs'). Bend them slightly outward to hold the part.")
+        elif keep_long:
+            lines.append("Leave " + " and ".join(keep_long) + " long (bent on the back later). "
+                         "Solder the other pin(s) now and trim them.")
         else:
             lines.append("Solder all pins and trim them.")
         steps.append(Step(f"Mount {p.ref} – {HEIGHT_NAMES.get(spec.height, '')}", lines,

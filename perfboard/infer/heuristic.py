@@ -94,7 +94,8 @@ def infer_heuristic(comp: Component) -> PartSpec:
         notes.append("axial diode; pin 1 = cathode (stripe)")
     elif prefix in ("C",) and npins == 2:
         farads = parse_capacitance(value)
-        polar = ("polarized" in text or part.upper() in ("CP", "C_POLARIZED", "CP1")
+        polar = (re.search(r"(?<!un)(?<!non)(?<!non-)\bpolari[sz]ed", text) is not None
+                 or part.upper() in ("CP", "C_POLARIZED", "CP1", "CP_SMALL", "C_POLARIZED_SMALL")
                  or "elec" in text or (farads is not None and farads >= 1e-6))
         if polar:
             f = farads or 1e-5

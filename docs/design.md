@@ -24,9 +24,11 @@ without a key and without network access. Dependencies live in a project-local `
   * the hole the lead goes through (one lead per hole, never two);
   * a **leg reach** `r` in grid units: how many grid steps the lead can be bent flat
     along the back after it goes through its hole.
-* **Body keep-out**: the holes covered by the body on the top side. No other part's lead
-  can go there, and bodies can't overlap. The back side under a body is still free for
-  wiring.
+* **Body**: a rectangle or circle in grid units (for example a 5 mm LED is a circle of
+  ⌀ 1.97 pitches). Two bodies must not overlap, beyond a 0.06-pitch touching tolerance, and
+  no lead may go through another part's body. Shape-based collision matters because round
+  bodies extend between holes. The back side under a body is still free for wiring, but
+  jumper ends can't go in holes under a body.
 
 ### Default lead spacing and leg reach (heuristic table, editable per part)
 
@@ -97,11 +99,15 @@ KiCad .net  ->  Netlist  ->  PartSpec per component  ->  Footprint geometry
 
 Simulated annealing over `(x, y, rotation)` per part. The cost function adds up:
 
-* half-perimeter wire length of every net (keeps connected parts close);
-* a hard penalty when keep-outs overlap (lead holes and body cells must not collide);
-* a small penalty for board area.
+* the rectilinear minimum-spanning-tree length of every net (keeps connected parts close;
+  it was clearly better than half-perimeter length on the multi-pin power nets);
+* 40 per colliding pair of parts (body overlap, a lead through a body, a shared hole), with a
+  final legalisation pass;
+* `w × board area`, where `w` changes from seed to seed (0.02–0.15), so the search sees both
+  compact and roomier boards.
 
-Several random seeds are tried. Each placement is routed, and the best routed result wins.
+8 seeds by default. Each placement is routed with 2 margins × 6 net orders, and the best
+routed result wins.
 
 ### Routing
 
@@ -109,8 +115,11 @@ For each net, a Prim-style Steiner tree is grown one connection at a time:
 
 1. Start from one pin's hole. Repeatedly take the closest unconnected pin and run Dijkstra
    from its hole to *any* hole already in the net's tree. A hole is allowed when it has no
-   net yet or the same net. Small costs for corners and for taking holes right next to
-   other nets' unrouted pins (to leave them a way out).
+   net yet or the same net. The search state includes how much of the starting pin's leg
+   is used, so steps a leg can cover cost less. Costs are added for corners and for taking
+   holes next to other nets' unrouted pins, and that cost is very high when the hole is the
+   pin's **last free neighbour** (its last "liberty"). That's what keeps DIP pins, which have
+   0 reach, from getting walled in.
 2. Turn the path into physical elements:
    * the first steps become the **leg bend** of the starting pin (if its leg is unused,
      ≤ reach, ≤ 1 corner);
@@ -119,13 +128,16 @@ For each net, a Prim-style Steiner tree is grown one connection at a time:
    * the rest: 1–2 steps -> **solder bridges**, ≥ 3 steps -> **bare wire**.
 3. If no path exists, add an **insulated jumper**: find the holes reachable from the pin
    and the holes reachable from the tree, pick a pair of lead-free, body-free holes (X, Y)
-   that minimises (route to X) + (route to Y) + jumper length, route both halves as above,
-   and join X–Y with the jumper.
+   that minimises (route to X) + (route to Y) + jumper length (+ penalties for diagonal
+   jumpers, for passing over bodies or other leads on top, and for running along an existing
+   jumper), route both halves as above, and join X–Y with the jumper.
 4. Every hole used is claimed for that net, so later nets can't use it.
 
-Nets are routed in a few different orders (short nets first, long first, shuffled). The
-best (placement, order) combination is kept, scored lexicographically-ish:
-`1000·unrouted + 40·jumpers + 6·wires + wire length + 2·bridges + 0.3·area`.
+Nets are routed in a few different orders (short nets first, fewest pins first, long first,
+3 shuffles). After each pass, nets that failed or needed a jumper are ripped up and moved to
+the front of the order, for up to 4 passes. The best (placement, order) combination is kept,
+with score
+`1000·unrouted + 40·jumpers + 6·wires + wire length + 2·bridges + 0.5·jumper length + 0.3·area`.
 
 ### Validation (connectivity checker)
 
@@ -169,3 +181,18 @@ Tests run every example's layout through the checker.
 5. **Pin-numbering convention.** Default: KiCad symbol pin numbers match the standard
    footprint pad order (for example BC547: 1=C, 2=B, 3=E; DIP counter-clockwise from pin 1).
    Parts with odd pinouts need a `pins` override in `parts.json`.
+
+## 6. Known limitations (first version)
+
+* The router is greedy, net by net (with a simple rip-up). It isn't optimal: a human usually
+  finds a tighter board with fewer wires. On the samples, the 555 still needs 1 jumper and
+  26 holes of bare wire.
+* Bare wire and leg paths can take any number of corners (wires) or 1 corner (legs), but the
+  router doesn't try to make wires straight or tidy beyond a small corner cost.
+* Resistors are always flat at a fixed 4-pitch span. The router can't choose a shorter span or
+  stand them up (see question 4).
+* Unused pins of a DIP are blocked (never touched). Nothing is routed *between* the pins of a
+  single part on purpose; it only happens when the grid allows it.
+* No SPICE-like input yet. No power/ground preference (for example a GND bus along an edge).
+* The Claude backend is implemented and tested against a mocked client only. There was no API
+  key on the development machine.
