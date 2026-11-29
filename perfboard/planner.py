@@ -231,22 +231,23 @@ def _brief(layout: Layout) -> str:
             f"{st['bare_wire_length']} holes, {len(layout.unrouted)} unrouted")
 
 
-def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, effort: int = 1,
+def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: int = 4,
          margins=(1, 2), iterations: int | None = None, bus: bool = True,
          time_limit: float | None = None, log=None, random_orders: int | None = None,
          steps: int | None = None) -> PlanResult:
-    """Place and route. `effort` scales the refinement work (1 = default, about
-    4x more time at 3); `time_limit` (seconds) stops the refinement early.
+    """Place and route. `effort` > 1 keeps refining the effort-1 result for
+    (effort - 1) more rounds, so it never scores worse; `time_limit` (seconds)
+    stops the refinement early.
     `random_orders` is accepted for backwards compatibility and ignored."""
     t0 = time.time()
     deadline = t0 + time_limit if time_limit else math.inf
     p = _Planner(netlist, specs, effort, log)
     cands = p.initial(seeds, margins, iterations)
     cands.sort(key=lambda c: c.score)
-    keep = cands[:min(len(cands), 1 + effort)]
+    keep = cands[:min(len(cands), 2)]
     n_parts = len(netlist.components)
     if steps is None:
-        steps = int((18 + 2 * n_parts) * effort)
+        steps = 18 + 2 * n_parts
     rng = random.Random(12345)
     refined = []
     for i, c in enumerate(keep):
@@ -277,6 +278,14 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 6, effort: i
     p.evaluate(final, p.full)
     if final.score < best.score:
         best = final
+    # Extra effort continues from the effort-1 result, so it can only improve on it.
+    if effort > 1:
+        more = p.refine(best, steps * (effort - 1), rng, deadline)
+        final = _Cand(more.pos, more.spans, more.margin, more.bus)
+        p.evaluate(final, p.full)
+        for c in (more, final):
+            if c.score < best.score:
+                best = c
     layout = best.layout
     return PlanResult(layout=layout, check=check(layout, netlist), score=best.score, tried=p.tried,
                       seconds=time.time() - t0, bus=best.bus)

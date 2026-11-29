@@ -114,8 +114,9 @@ def main(argv=None) -> int:
     common(p)
     p.add_argument("-o", "--output", help="output directory (default: next to the netlist)")
     p.add_argument("--seeds", type=int, default=8, help="number of initial placements (default 8)")
-    p.add_argument("--effort", type=int, default=1,
-                   help="refinement effort: 1 = default, 2-3 = slower but often better")
+    p.add_argument("--effort", type=int, default=4,
+                   help="refinement effort (default 4, about 25 s for 16 parts); 1 = quick, "
+                        "higher = longer refinement, never worse than effort 1")
     p.add_argument("--time-limit", type=float, help="stop refining after this many seconds")
     p.add_argument("--no-bus", action="store_true", help="don't try a GND/power rail along an edge")
     p.add_argument("--title")
