@@ -12,5 +12,11 @@ dev = ["pytest"]
 [project.scripts]
 perfboard = "perfboard.cli:main"
 
+[tool.setuptools.packages.find]
+include = ["perfboard*"]
+
+[tool.setuptools.package-data]
+"perfboard.ui" = ["static/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

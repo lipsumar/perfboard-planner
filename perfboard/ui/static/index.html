@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>perfboard planner</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">perfboard planner</div>
+  <div id="project-chip" class="chip" hidden></div>
+  <div id="claude-chip" class="chip muted"></div>
+</header>
+
+<nav id="tabs" class="tabs" aria-label="Steps"></nav>
+
+<main>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- 1. Netlist -->
+  <section id="tab-load" class="tab" data-title="1 · Netlist">
+    <h2>Load a netlist</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>Bundled examples</h3>
+        <ul id="examples" class="list"></ul>
+      </div>
+      <div class="card">
+        <h3>Your KiCad netlist</h3>
+        <p class="muted">In Eeschema: <i>File → Export → Netlist</i> (KiCad S-expression <code>.net</code>).
+          The file is only parsed, never executed.</p>
+        <label class="file">Upload a .net file <input id="upload" type="file" accept=".net,.txt,text/plain"></label>
+        <details>
+          <summary>…or paste it</summary>
+          <label>Name <input id="paste-name" type="text" value="my_board" maxlength="40"></label>
+          <textarea id="paste-text" rows="8" spellcheck="false" placeholder="(export (version &quot;E&quot;) ..."></textarea>
+          <button id="paste-go" type="button">Load pasted netlist</button>
+        </details>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Recent projects <span class="muted small">in the workspace folder</span></h3>
+      <ul id="projects" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- 2. Parts -->
+  <section id="tab-parts" class="tab" data-title="2 · Parts" hidden>
+    <h2>Review the parts</h2>
+    <p class="muted">Physical data per component, in 2.54 mm grid steps. Your edits are saved to the
+      parts file (the same file the command line uses) and always win over inference.
+      <b>Span options</b> (axial parts): lead spacings the planner may choose from, <b>1 = standing upright</b>;
+      empty = always use the span. <b>Reach</b>: how far a leg can be bent along the back.</p>
+    <div class="toolbar">
+      <button id="parts-save" type="button" class="primary" disabled>Save changes</button>
+      <button id="parts-discard" type="button" disabled>Discard</button>
+      <span id="parts-dirty" class="muted"></span>
+      <span class="spacer"></span>
+      <label>Inference <select id="infer-mode">
+        <option value="heuristic">offline heuristic</option>
+        <option value="claude">Claude</option>
+        <option value="auto">auto</option>
+      </select></label>
+      <button id="parts-infer" type="button">Re-run inference</button>
+    </div>
+    <p id="claude-note" class="note small"></p>
+    <div id="parts-messages"></div>
+    <div class="table-wrap"><table id="parts-table" class="parts"></table></div>
+    <p class="small muted">Re-running inference refreshes only the entries you haven't edited or
+      confirmed. “Reset” forgets one entry, including your edits, and infers it again.
+      <a id="parts-download" href="#">Download the parts file</a></p>
+  </section>
+
+  <!-- 3. Options & run -->
+  <section id="tab-run" class="tab" data-title="3 · Options &amp; run" hidden>
+    <h2>Options and run</h2>
+    <form id="options" class="card options" autocomplete="off">
+      <label>Title <input name="title" type="text" maxlength="80"></label>
+      <label>Effort <input name="effort" type="number" min="1" max="20" step="1">
+        <small>4 = default (≈10–26 s); 1 = quick; more = longer refinement, never worse</small></label>
+      <label>Seeds <input name="seeds" type="number" min="1" max="64" step="1">
+        <small>initial placements (default 8)</small></label>
+      <label>Time limit (s) <input name="time_limit" type="number" min="1" max="3600" step="any" placeholder="none">
+        <small>stop refining after that long, keep the best so far</small></label>
+      <fieldset>
+        <legend>Maximum board size</legend>
+        <div class="row">
+          <input name="max_size" type="text" placeholder="e.g. 20x30" maxlength="20">
+          <label class="inline"><input type="radio" name="size_unit" value="holes" checked> holes</label>
+          <label class="inline"><input type="radio" name="size_unit" value="mm"> mm</label>
+        </div>
+        <small id="size-hint"></small>
+        <label class="inline"><input name="no_rotate" type="checkbox"> fixed orientation (no 90° turn)</label>
+        <label class="inline"><input name="allow_oversize" type="checkbox"> allow oversize: if nothing fits, still write the best layout</label>
+      </fieldset>
+      <label class="inline"><input name="no_bus" type="checkbox"> no GND/supply rail along an edge</label>
+      <label>Inference for parts without an entry <select name="inference">
+        <option value="auto">auto</option><option value="heuristic">heuristic</option><option value="claude">Claude</option>
+      </select></label>
+    </form>
+    <div class="toolbar">
+      <button id="run" type="button" class="primary">Run layout</button>
+      <button id="cancel" type="button" disabled>Cancel</button>
+      <span id="job-status" class="status"></span>
+    </div>
+    <div id="job-error" class="msg bad" hidden></div>
+    <pre id="log" class="log" aria-live="polite"></pre>
+  </section>
+
+  <!-- 4. Results -->
+  <section id="tab-result" class="tab" data-title="4 · Results" hidden>
+    <h2 id="result-title">Results</h2>
+    <div id="result-empty" class="muted">No layout yet: run one first.</div>
+    <div id="result" hidden>
+      <div id="result-notes"></div>
+      <div id="stats" class="stats"></div>
+      <div id="check" class="msg"></div>
+      <div class="legend">
+        <span class="sw leg"></span>bent leg <span class="sw bridge"></span>solder bridge
+        <span class="sw wire"></span>bare wire (back) <span class="sw jumper"></span>insulated jumper (top)
+      </div>
+      <div class="views">
+        <figure><figcaption>Top view <small>component side</small></figcaption><img id="view-top" alt="top view"></figure>
+        <figure><figcaption>Bottom view <small>copper side, mirrored left/right</small></figcaption><img id="view-bottom" alt="bottom view, mirrored"></figure>
+      </div>
+      <h3>Build guide</h3>
+      <div class="guide card">
+        <div class="toolbar">
+          <button id="step-prev" type="button">← Previous</button>
+          <select id="step-select" aria-label="step"></select>
+          <button id="step-next" type="button">Next →</button>
+          <span class="muted small">(arrow keys work too)</span>
+        </div>
+        <div class="step">
+          <div class="stxt"><h4 id="step-title"></h4><div id="step-side" class="muted small"></div><ul id="step-lines"></ul></div>
+          <div class="snap"><img id="step-img" alt="snapshot of this step"></div>
+        </div>
+      </div>
+      <h3>Downloads</h3>
+      <ul id="downloads" class="downloads"></ul>
+    </div>
+  </section>
+</main>
+
+<dialog id="json-dialog">
+  <div>
+    <h3 id="json-title">Edit entry</h3>
+    <p class="small muted">All editable fields of this parts-file entry (for example <code>custom_pins</code>,
+      <code>pin_labels</code>). Units: grid steps.</p>
+    <textarea id="json-text" rows="16" spellcheck="false"></textarea>
+    <div id="json-error" class="msg bad" hidden></div>
+    <div class="toolbar"><button id="json-cancel" type="button">Cancel</button><button id="json-apply" type="button" class="primary">Apply</button></div>
+  </div>
+</dialog>
+</body>
+</html>

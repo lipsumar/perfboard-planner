@@ -157,6 +157,9 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "")
         if self.app.loopback and host not in self.app.allowed_hosts(self.server.server_address[1]):
             return self._error(421, "unexpected Host header")
+        origin = self.headers.get("Origin")
+        if origin and method != "GET" and urlsplit(origin).netloc != host:
+            return self._error(403, "cross-origin request refused")
         url = urlsplit(self.path)
         path = url.path
         if not path.startswith("/api/"):
@@ -168,12 +171,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ((STATIC / name).read_bytes(), STATIC_FILES[name], {}),
                               {"Content-Security-Policy": CSP_APP})
         body = None
-        if method in ("POST", "PUT"):
+        if method in ("POST", "PUT", "DELETE"):
             # JSON only: a cross-site HTML form can't send this content type without CORS
             if not self.headers.get("Content-Type", "").startswith("application/json"):
                 return self._error(415, "send application/json")
             n = _int(self.headers.get("Content-Length"), 0)
             if n > MAX_BODY:
+                if n <= 64 * MAX_BODY:  # read it away so the client gets the answer
+                    while n > 0:
+                        chunk = self.rfile.read(min(n, 1 << 16))
+                        if not chunk:
+                            break
+                        n -= len(chunk)
+                self.close_connection = True
                 return self._error(413, f"request too large (max {MAX_BODY // 1024} KB)")
             raw = self.rfile.read(n) if n else b""
             try:
