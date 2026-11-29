@@ -153,6 +153,23 @@ another net's pad (it is clipped to the longest free stretch). The best rail var
 short refinement, and the layout without a rail gets the same extra work, so the comparison is
 fair. The rail is kept only if it scores better. It is used on 2 of the 7 examples.
 
+**Maximum board size** (`--max-size COLSxROWS`, `--max-size-mm WxH`). The limit is a hard
+constraint, not a weight:
+
+* Placement: the annealing cost gets 25 per hole by which the parts' extent exceeds the limit
+  (in the better orientation unless `--no-rotate`); even seeds aim for a 1-hole margin, odd seeds
+  for none. Margins of 0, 1 and 2 holes are routed.
+* Scoring: a board that exceeds the limit scores +100000 (+1000 per hole of excess), so any
+  layout inside the limit beats every layout outside it. Refinement also gets a "change margin"
+  move, and once the current layout fits, moves that would leave the limit are dropped before
+  routing (no time is spent on them).
+* Result: the layout must fit and pass the checker. Otherwise `plan` returns `fits=False` with a
+  reason (no placement fits at all, or the parts fit but N connections can't be routed without
+  shorts), the smallest fully routed board seen during the search, and that layout as a best
+  effort. The CLI exits with code 3 and writes nothing unless `--allow-oversize` is given.
+* Orientation: a board fits an `AxB` limit as `AxB` or turned as `BxA`; the CLI says which one.
+  Millimetres are converted at 2.54 mm per hole, rounded down.
+
 **Effort.** `effort` (default 4) = 1 + extra refinement rounds that continue from the effort-1
 result, so more effort never scores worse. The largest example (17 parts) takes about 26 s at the
 default. Results are deterministic (any float sum over a set is done in sorted order).

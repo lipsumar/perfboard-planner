@@ -14,6 +14,7 @@ from .parts import PartSpec, footprint, parts_conflict, rotate, shape_bounds, wo
 
 CONFLICT_W = 40.0
 AREA_W = 0.08
+LIMIT_W = 25.0        # per hole the parts' extent exceeds a board-size limit
 FOREIGN_ADJ_W = 1.2   # pads of different nets side by side: they steal each other's free holes
 SAME_ADJ_W = -0.8     # pads of the same net side by side: one solder bridge joins them
 
@@ -43,9 +44,12 @@ class _Part:
 
 
 def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
-          iterations: int | None = None, area_w: float = AREA_W) -> dict[str, tuple[int, int, int]]:
+          iterations: int | None = None, area_w: float = AREA_W,
+          max_dims: tuple[int, int] | None = None, rotate: bool = True) -> dict[str, tuple[int, int, int]]:
     """Returns ref -> (x, y, rot); coordinates are shifted so that every pad and
-    body is at x, y >= 0 (body edges may sit up to half a pitch before a hole)."""
+    body is at x, y >= 0 (body edges may sit up to half a pitch before a hole).
+    `max_dims` (columns, rows, in holes, margins excluded) adds a heavy penalty per
+    hole the parts' extent goes beyond it; with `rotate` either orientation counts."""
     rng = random.Random(seed)
     refs = list(netlist.components)
     parts = {r: _Part(r, specs[r], netlist.components[r].pins) for r in refs}
@@ -155,7 +159,12 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
         y0 = min(g[2][1] for g in geo.values())
         x1 = max(g[2][2] for g in geo.values())
         y1 = max(g[2][3] for g in geo.values())
-        return (x1 - x0 + 1) * (y1 - y0 + 1)
+        a = (x1 - x0 + 1) * (y1 - y0 + 1)
+        if max_dims:
+            w = math.ceil(x1 - 0.5) - math.floor(x0 + 0.5) + 1
+            h = math.ceil(y1 - 0.5) - math.floor(y0 + 0.5) + 1
+            a += LIMIT_W / max(area_w, 1e-9) * oversize((w, h), max_dims, rotate)
+        return a
 
     net_len = [hpwl(i) for i in range(len(nets))]
 
@@ -225,6 +234,16 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
     minx = min(math.floor(g[2][0] + 0.5) for g in geo.values())
     miny = min(math.floor(g[2][1] + 0.5) for g in geo.values())
     return {r: (pos[r][0] - minx, pos[r][1] - miny, pos[r][2]) for r in refs}
+
+
+def oversize(dims, limit, rotate: bool = True) -> int:
+    """Holes by which a (columns, rows) extent exceeds `limit`, in its better
+    orientation when the board may be rotated."""
+    (w, h), (a, b) = dims, limit
+    ex = max(0, w - a) + max(0, h - b)
+    if rotate:
+        ex = min(ex, max(0, w - b) + max(0, h - a))
+    return ex
 
 
 def _legalize(refs, pos, parts, geo, update_geo):

@@ -43,7 +43,8 @@ def run(name: str, **kw) -> dict:
             "parts": len(nl.components), "legs": st["leg_bends"], "bridges": st["solder_bridges"],
             "wires": st["bare_wires"], "wire_len": st["bare_wire_length"],
             "wire_turns": sum(c.corners() for c in wires), "jumpers": st["jumpers"],
-            "time": round(dt, 1), "check": "OK" if res.check.ok else "FAIL",
+            "time": round(dt, 1),
+            "check": ("OK" if res.check.ok else "FAIL") + ("" if res.fits else " (too big)"),
             "score": round(score(lay), 1),
             "upright": sum(1 for p in lay.parts.values() if p.spec.upright),
             "short_span": sum(1 for p in lay.parts.values() if p.spec.package == "axial" and 1 < p.spec.span < 4),
@@ -69,13 +70,15 @@ def main() -> None:
     ap.add_argument("names", nargs="*")
     ap.add_argument("--seeds", type=int)
     ap.add_argument("--effort", type=int)
+    ap.add_argument("--max-size", help="board size limit for every example, e.g. 12x12")
     ap.add_argument("--save")
     ap.add_argument("--compare", help="earlier --save file: show before → after")
     a = ap.parse_args()
     names = a.names or sorted(p.stem for p in (ROOT / "examples").glob("*.net"))
     rows = []
     for n in names:
-        r = run(n, seeds=a.seeds, effort=a.effort)
+        lim = tuple(int(v) for v in a.max_size.lower().split("x")) if a.max_size else None
+        r = run(n, seeds=a.seeds, effort=a.effort, max_size=lim)
         print(f"{n}: {r}", file=sys.stderr)
         rows.append(r)
     before = None

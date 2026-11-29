@@ -9,6 +9,12 @@
 3. A power/ground bus (a rail along one board edge) is tried for GND-like and
    supply nets; it is kept only when it scores better.
 
+With a maximum board size the limit is a hard constraint: placements are pulled
+inside it, margins of 0-2 holes are tried, layouts that don't fit score far
+worse than any that does (and refinement moves out of the limit are dropped
+without routing). If nothing fits and routes cleanly the result says so
+(`PlanResult.fits` is False) and carries the best legal layout found anyway.
+
 The score (router.score) counts jumpers, bare wires (count, length, turns),
 solder bridges, leg bends, upright parts and, as a secondary goal, board area."""
 from __future__ import annotations
@@ -23,12 +29,14 @@ from .checker import CheckResult, check
 from .layout import Layout, PlacedPart
 from .netlist import Netlist
 from .parts import PartSpec, parts_conflict
-from .placement import place
+from .placement import oversize, place
 from .router import route, score
 
 AREA_WEIGHTS = (0.08, 0.02, 0.15, 0.04)
 REFINE_T0, REFINE_T1 = 6.0, 0.3
 EDGES = ("bottom", "top", "left", "right")
+OVERSIZE = 100000.0       # added to the score of a board that exceeds the size limit
+OVERSIZE_STEP = 1000.0    # ... plus this per hole of excess
 BUS_NAME = re.compile(r"^(gnd|agnd|dgnd|vss|0|v-|-v|com|vcc|vdd|v\+|\+v|\+?\d+v\d*|vin|vbat|vout|vraw)$",
                       re.I)
 
@@ -41,6 +49,11 @@ class PlanResult:
     tried: int
     seconds: float = 0.0
     bus: tuple | None = None   # (net, edge) when a power/ground rail was used
+    max_size: tuple | None = None   # (columns, rows) limit, if one was given
+    fits: bool = True          # False: no layout inside max_size passed the checker
+    rotated: bool = False      # the board fits the limit only turned by 90 degrees
+    reason: str = ""           # why it doesn't fit (when fits is False)
+    smallest: str = ""         # smallest board of a legal (fully routed) layout seen
 
 
 @dataclass
@@ -51,11 +64,16 @@ class _Cand:
     bus: tuple | None  # (net, edge) or None
     score: float = math.inf
     layout: Layout | None = None
+    fits: bool = True
 
 
 class _Planner:
-    def __init__(self, netlist: Netlist, specs: dict[str, PartSpec], effort: int, log):
+    def __init__(self, netlist: Netlist, specs: dict[str, PartSpec], effort: int, log,
+                 max_size=None, rotate: bool = True):
         self.nl = netlist
+        self.max_size = tuple(max_size) if max_size else None
+        self.rotate = rotate
+        self.smallest_legal: _Cand | None = None   # smallest fully routed layout (any size)
         self.specs = specs
         self.effort = max(1, effort)
         self.log = log
@@ -118,13 +136,25 @@ class _Planner:
             holes = [(W - 1, y) for y in range(H)]
         return (net, holes)
 
+    def excess(self, W: int, H: int) -> int:
+        return oversize((W, H), self.max_size, self.rotate) if self.max_size else 0
+
     # ------------------------------------------------------------ evaluation
     def evaluate(self, c: _Cand, settings=None) -> float:
         parts, W, H = self.build(c)
         res = route(self.nl, parts, W, H, bus=self.bus_holes(c.bus, W, H), **(settings or self.quick))
         self.tried += 1
         c.layout = res.layout
-        c.score = score(res.layout)
+        raw = score(res.layout)
+        ex = self.excess(W, H)
+        c.fits = ex == 0
+        c.score = raw if c.fits else raw + OVERSIZE + OVERSIZE_STEP * ex
+        if self.max_size:
+            s = self.smallest_legal
+            if not res.layout.unrouted and (s is None or (ex, W * H, raw) < (
+                    self.excess(s.layout.width, s.layout.height),
+                    s.layout.width * s.layout.height, s.score)):
+                self.smallest_legal = _Cand(c.pos, c.spans, c.margin, c.bus, raw, res.layout)
         return c.score
 
     # ------------------------------------------------------------ phases
@@ -139,8 +169,18 @@ class _Planner:
                 if len(ch) > 1:
                     spans[r] = ch[1] if seed % 2 and ch[1] != 1 else ch[0]
             sp = {r: self.spec(r, spans.get(r, s.span)) for r, s in self.specs.items()}
-            pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w)
+            dims = None
+            if self.max_size:
+                # aim for a margin of 1 hole on even seeds and 0 on odd ones
+                m0 = 0 if seed % 2 else 1
+                dims = (self.max_size[0] - 2 * m0, self.max_size[1] - 2 * m0)
+            pos = place(self.nl, sp, seed=seed, iterations=iterations, area_w=area_w,
+                        max_dims=dims, rotate=self.rotate)
             for m in margins:
+                if self.max_size:
+                    _, W, H = self.build(_Cand(pos, spans, m, None))
+                    if self.excess(W, H) and m != min(margins):
+                        continue   # a wider margin only makes it worse
                 c = _Cand(dict(pos), dict(spans), m, None)
                 self.evaluate(c)
                 cands.append(c)
@@ -172,6 +212,9 @@ class _Planner:
             x, y, rot = pos[r]
             pos[r] = (x, y, (rot + rng.choice((1, 2, 3))) % 4)
             moved = [r]
+        elif self.max_size and kind < 0.66:
+            ms = [m for m in (0, 1, 2) if m != c.margin]
+            return _Cand(pos, spans, rng.choice(ms), c.bus), []
         elif kind < 0.80 and len(refs) > 1:
             a = pick()
             b = rng.choice([r for r in refs if r != a])
@@ -201,9 +244,11 @@ class _Planner:
             if mv is None:
                 continue
             cand, moved = mv
-            parts, _, _ = self.build(cand)
+            parts, W, H = self.build(cand)
             if self.collides(parts, moved):
                 continue
+            if cur.fits and self.excess(W, H):
+                continue   # never leave the size limit once inside it
             t = REFINE_T0 * (REFINE_T1 / REFINE_T0) ** (done / max(1, steps)) if REFINE_T0 > 0 else 0
             done += 1
             d = self.evaluate(cand) - cur.score
@@ -234,14 +279,18 @@ def _brief(layout: Layout) -> str:
 def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: int = 4,
          margins=(1, 2), iterations: int | None = None, bus: bool = True,
          time_limit: float | None = None, log=None, random_orders: int | None = None,
-         steps: int | None = None) -> PlanResult:
+         steps: int | None = None, max_size: tuple[int, int] | None = None,
+         rotate: bool = True) -> PlanResult:
     """Place and route. `effort` > 1 keeps refining the effort-1 result for
     (effort - 1) more rounds, so it never scores worse; `time_limit` (seconds)
-    stops the refinement early.
+    stops the refinement early. `max_size` = (columns, rows) in holes is a hard
+    limit on the board (either orientation when `rotate`).
     `random_orders` is accepted for backwards compatibility and ignored."""
     t0 = time.time()
     deadline = t0 + time_limit if time_limit else math.inf
-    p = _Planner(netlist, specs, effort, log)
+    p = _Planner(netlist, specs, effort, log, max_size, rotate)
+    if max_size:
+        margins = tuple(sorted(set(margins) | {0, 1}))
     cands = p.initial(seeds, margins, iterations)
     cands.sort(key=lambda c: c.score)
     keep = cands[:min(len(cands), 2)]
@@ -287,8 +336,40 @@ def plan(netlist: Netlist, specs: dict[str, PartSpec], seeds: int = 8, effort: i
             if c.score < best.score:
                 best = c
     layout = best.layout
-    return PlanResult(layout=layout, check=check(layout, netlist), score=best.score, tried=p.tried,
-                      seconds=time.time() - t0, bus=best.bus)
+    res = PlanResult(layout=layout, check=check(layout, netlist), score=best.score, tried=p.tried,
+                     seconds=time.time() - t0, bus=best.bus, max_size=p.max_size)
+    if not p.max_size:
+        return res
+    a, b = p.max_size
+    W, H = layout.width, layout.height
+    res.rotated = not (W <= a and H <= b)
+    small = p.smallest_legal
+    if small is not None:
+        res.smallest = f"{small.layout.width}x{small.layout.height}"
+    if best.fits and res.check.ok:
+        return res
+    res.fits = False
+    if not best.fits:
+        res.reason = (f"no placement of the parts was found that fits inside {a}x{b} holes "
+                      f"(the closest needs {W}x{H})")
+    else:
+        bad = res.check
+        what = []
+        if layout.unrouted:
+            what.append(f"{len(layout.unrouted)} connection(s) could not be routed without a short "
+                        f"({', '.join(layout.unrouted[:4])}{', ...' if len(layout.unrouted) > 4 else ''})")
+        if bad.shorts or bad.rule_errors:
+            what.append(f"{len(bad.shorts)} short(s), {len(bad.rule_errors)} rule error(s)")
+        res.reason = (f"the parts fit inside {a}x{b} holes, but there is not enough room to route: "
+                      + "; ".join(what or bad.lines()[:1]))
+    # hand back the fully routed layout closest to the limit, if there is one
+    if small is not None and check(small.layout, netlist).ok:
+        res.layout = small.layout
+        res.check = check(res.layout, netlist)
+        res.score = small.score
+        res.bus = small.bus
+        res.rotated = not (res.layout.width <= a and res.layout.height <= b)
+    return res
 
 
 def build_parts(netlist: Netlist, specs: dict[str, PartSpec],
