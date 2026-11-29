@@ -8,7 +8,7 @@ the way people actually build perfboards:
 * **solder bridges** join adjacent pads (grey),
 * **bare wire** runs along the grid on the back where needed (blue),
 * **insulated jumpers** on the top side as a last resort (red); only these may cross other
-  conductors, and never over a part body.
+  conductors, and the planner never puts one over a part body.
 
 Bare runs never cross and never touch another net. All nets are routed together (negotiated
 congestion, then a legal commit with rip-up), and the placement is refined *with the router in
@@ -137,7 +137,8 @@ live and in the browser:
 * a **ratsnest** (a thin line per connection still to make, green once made) with the net
   highlighted on hover;
 * four tools: **bend leg** (the holes within the leg's reach light up), **solder bridge**,
-  **bare wire**, **jumper** (top side, straight, never over a body). Anything that would short
+  **bare wire**, **jumper** (top side, straight between any two holes at any angle, flying over
+  anything; over a part body it's only a warning). Anything that would short
   two nets, exceed a reach, overlap a part... is refused with the reason;
 * top view and mirrored bottom view, undo/redo, zoom/pan, live status ("12/15 connections, 0
   shorts"), and a clickable list of problems;

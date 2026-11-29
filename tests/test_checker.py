@@ -104,3 +104,45 @@ def test_touching_unused_pad_is_a_short():
     w = Conductor("wire", [(5, 0), (4, 0), (3, 0), (3, -1)], "A")
     res = check(Layout(10, 5, parts, [w]), nl)
     assert any("U1.pad8" in s for s in res.shorts)
+
+
+def test_jumper_any_angle_flies_over_everything():
+    """An insulated jumper is a straight wire between any two holes: only its ends connect. Here a
+    diagonal one crosses the H wire right over one of its holes (C3): no short. One over a part
+    body is a warning, not an error; its ends still must be free holes."""
+    refs = ("J1", "J2", "J3", "J4")
+    comps = {r: Component(r, "x", part="Conn", pins=["1"]) for r in refs}
+    nl = Netlist(comps, [Net("H", [("J1", "1"), ("J2", "1")]), Net("V", [("J3", "1"), ("J4", "1")])])
+    spec = lambda r: PartSpec(ref=r, kind="connector", package="sip", pins=1, span=1)  # noqa: E731
+    at = {"J1": (0, 2), "J2": (4, 2), "J3": (0, 0), "J4": (4, 4)}
+    parts = {r: PlacedPart(r, spec(r), *at[r], 0) for r in refs}
+    h = Conductor("wire", [(0, 2), (1, 2), (2, 2), (3, 2), (4, 2)], "H")
+    v = [Conductor("bridge", [(0, 0), (1, 0)], "V"), Conductor("jumper", [(1, 0), (3, 4)], "V"),
+         Conductor("bridge", [(3, 4), (4, 4)], "V")]
+    lay = Layout(5, 5, parts, [h] + v)
+    res = check(lay, nl)
+    assert res.ok and not res.warnings, res.lines()
+    assert v[1].length() == 4.47 and lay.stats()["jumper_length"] == 4.47
+    # over J1's body: a warning (and this one is dangling)
+    lay.conductors.append(Conductor("jumper", [(0, 1), (0, 3)], ""))
+    res = check(lay, nl)
+    assert res.ok and any("runs over a part body (J1)" in w for w in res.warnings), res.lines()
+    # an end on a lead: an error
+    lay.conductors[-1] = Conductor("jumper", [(0, 2), (3, 0)], "")
+    assert any("already holds lead J1.1" in e for e in check(lay, nl).rule_errors)
+
+
+def test_planner_examples_never_jump_over_a_body():
+    """The planner keeps the stricter rule (router.jumper_ok): no example has that warning."""
+    import json
+    from pathlib import Path
+    from perfboard.cli import layout_from_dict
+    from perfboard.netlist import load_netlist
+    ex = Path(__file__).resolve().parent.parent / "examples"
+    n = 0
+    for lay_path in sorted((ex / "out").glob("*/layout.json")):
+        name = lay_path.parent.name.split("_edges")[0].split("_pinned")[0]
+        res = check(layout_from_dict(json.loads(lay_path.read_text())), load_netlist(ex / f"{name}.net"))
+        assert res.ok and not any("over a part body" in w for w in res.warnings), lay_path
+        n += 1
+    assert n >= 5

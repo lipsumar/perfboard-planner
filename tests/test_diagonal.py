@@ -140,9 +140,11 @@ def test_checker_on_a_diagonal_resistor():
     # a jumper end in a hole the diagonal body covers: refused
     lay2 = _lay([j1, r1, d1], [Conductor("jumper", [(2, 4), (0, 4)])])
     assert any("under a part body" in e for e in check(lay2, nl).rule_errors)
-    # a jumper across the body: refused; across the bare lead: allowed
+    # a jumper across the body: a warning, not an error; across the bare lead: nothing
     lay3 = _lay([j1, r1, d1], [Conductor("jumper", [(0, 5), (5, 5)])])
-    assert any("runs over a part body (R1)" in e for e in check(lay3, nl).rule_errors)
+    r3 = check(lay3, nl)
+    assert not any("R1" in e for e in r3.rule_errors)
+    assert any("runs over a part body (R1)" in w for w in r3.warnings)
     lay4 = _lay([j1, r1, d1], [Conductor("jumper", [(0, 3), (0, 8)]), Conductor("jumper", [(3, 7), (3, 9)])])
     assert not any("R1" in e for e in check(lay4, nl).rule_errors)
     # D1 moved onto the diagonal's lead line: collision

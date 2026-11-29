@@ -9,7 +9,7 @@ const NS = "http://www.w3.org/2000/svg";
 const COL = {
   board: "#e9dfc6", boardEdge: "#c9b994", hole: "#bfb6a2", pad: "#c8893d", padEdge: "#8a5a22",
   lead: "#3a3a3a", leg: "#ef7d1a", bridge: "#8d99a6", wire: "#2f6fd6", jumper: "#d63b3b",
-  body: "#f4efe4", bodyEdge: "#5b5346", hl: "#ff2bd6", ok: "#1f9d55", bad: "#d0342c",
+  body: "#f4efe4", bodyEdge: "#5b5346", hl: "#ff2bd6", ok: "#1f9d55", bad: "#d0342c", warn: "#d98a00",
 };
 const TOOL_HINT = {
   select: "Click a part or a conductor to select it. M moves the selected part, R rotates it, Del deletes. Drag the board to pan, wheel to zoom.",
@@ -18,7 +18,7 @@ const TOOL_HINT = {
   leg: "Click a component pin with a bendable leg; the holes it can reach light up. Then click where the leg goes.",
   bridge: "Click a pad, then one of its neighbours to join them with a blob of solder.",
   wire: "Click the start hole, then each corner; click the last hole again (or press Enter) to finish. Backspace undoes a corner, Esc cancels.",
-  jumper: "Click a free hole (no lead, not under a body), then a hole on the same row or column. Jumpers go on the top side.",
+  jumper: "Click a free hole (no lead, not under a body), then any other free hole: the insulated jumper goes straight between them, at any angle, over anything in between. Jumpers go on the top side.",
 };
 const VIEW_FOR_TOOL = { select: null, place: "top", leg: "bottom", bridge: "bottom", wire: "bottom", jumper: "top" };
 
@@ -361,8 +361,12 @@ function renderOverlay() {
     }
     if (E.hover && E.start.targets.has(M.key(E.hover))) {
       const path = E.start.targets.get(M.key(E.hover));
-      g.append(condEl({ kind: E.tool, path }, -1, { opacity: 0.75 }));
-    }
+      const over = E.tool === "jumper" && M.jumperOver(path[0], path[1], E.state);
+      g.append(condEl({ kind: E.tool, path }, -1, over ? { opacity: 0.85, color: COL.warn } : { opacity: 0.75 }));
+      if (E.tool === "jumper")
+        $("hint").textContent = `Jumper ${hn(path[0])} -> ${hn(path[1])}, ${(M.condLength({ kind: "jumper", path }) * 2.54).toFixed(1)} mm` +
+          (over ? `: ⚠ passes over the body of ${over} (allowed, listed as a warning)` : "");
+    } else if (E.tool === "jumper" && E.start.hint) $("hint").textContent = E.start.hint;
   }
   if (E.wire) {
     g.append(condEl({ kind: "wire", path: E.wire }, -1, { opacity: 0.85 }));
@@ -799,7 +803,9 @@ function addConductor(c, what) {
   const before = E.rats.done;
   commit((st) => { st.conductors.push(c); });
   const gained = E.rats.done - before;
-  say(`${what} ${M.describe(c)}` + (gained > 0 ? ` · ${gained} connection${gained > 1 ? "s" : ""} made` : ""), "ok");
+  const over = c.kind === "jumper" && M.jumperOver(c.path[0], c.path[1], E.state);
+  say(`${what} ${M.describe(c)}` + (gained > 0 ? ` · ${gained} connection${gained > 1 ? "s" : ""} made` : "") +
+    (over ? ` · warning: it passes over the body of ${over}` : ""), over ? "warn" : "ok");
   return true;
 }
 
@@ -910,7 +916,9 @@ function pairClick(hole, kind) {
   const targets = kind === "bridge" ? M.bridgeTargets(E.state, E.nl, hole) : M.jumperTargets(E.state, E.nl, hole);
   const net = netOfHole(hole) || (E.pinAt.get(M.key(hole)) ? pinNetName(...E.pinAt.get(M.key(hole))) : "");
   E.start = { hole, targets, net: net === "?" ? "" : net };
-  $("hint").textContent = `${kind === "bridge" ? "Bridge" : "Jumper"} from ${hn(hole)}${E.start.net ? ` (net ${E.start.net})` : ""}: ${targets.size} possible end${targets.size === 1 ? "" : "s"}. Esc cancels.`;
+  E.start.hint = `${kind === "bridge" ? "Bridge" : "Jumper"} from ${hn(hole)}${E.start.net ? ` (net ${E.start.net})` : ""}: ${targets.size} possible end${targets.size === 1 ? "" : "s"}` +
+    (kind === "jumper" ? " (any angle; it may fly over leads, pads and wires)" : "") + ". Esc cancels.";
+  $("hint").textContent = E.start.hint;
   if (!targets.size) say(`no legal ${kind} from ${hn(hole)}`, "bad");
   renderOverlay();
 }

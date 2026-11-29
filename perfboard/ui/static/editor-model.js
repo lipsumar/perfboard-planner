@@ -332,10 +332,14 @@ export function corners(path) {
 export function condLength(c) {
   if (c.kind === "jumper") {
     const [a, b] = c.path;
-    return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+    const dx = a[0] - b[0], dy = a[1] - b[1];
+    if (dx === 0 || dy === 0) return Math.abs(dx) + Math.abs(dy);
+    return round2(Math.sqrt(dx * dx + dy * dy));   // straight length at any angle (layout.py)
   }
   return c.path.length - 1;
 }
+
+const round2 = (v) => Math.round(v * 100) / 100;
 
 export const describe = (c) => c.path.map((h) => holeName(h[0], h[1])).join(" -> ");
 
@@ -408,7 +412,9 @@ export function leadHoles(state) {
   return out;
 }
 
-function jumperOver(a, b, state) {
+/** Ref of a part whose body the straight top-side jumper a-b (any angle) passes over, or null.
+ *  Allowed (a checker warning, not an error): the insulated wire has to go over that part. */
+export function jumperOver(a, b, state) {
   const n = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) * 4;
   const shapes = Object.entries(state.parts).map(([ref, pp]) => [ref, geom(pp).shape]);
   for (let i = 1; i < n; i++) {
@@ -481,7 +487,7 @@ export function check(state, nl) {
         if (bodyCells.has(key(h))) e(`${tag}: end ${holeName(...h)} is under a part body`);
       }
       const over = jumperOver(c.path[0], c.path[1], state);
-      if (over) e(`${tag}: runs over a part body (${over}) on the top side`);
+      if (over) res.warnings.push({ text: `${tag}: runs over a part body (${over}) on the top side`, holes: c.path, cond: i });
       return;
     }
     if (c.path.length < 2) { e(`${tag}: needs at least 2 holes`); return; }
@@ -598,12 +604,11 @@ export function placementProblem(state, pp) {
   const cells = new Set(g.cells.map(key));
   for (const c of state.conductors) {
     if (c.kind !== "jumper") continue;
+    // a jumper only needs its two end holes; one flying over the new body is just a warning
     for (const h of c.path) {
       if (leads.has(key(h))) return `hole ${holeName(...h)} holds a jumper end`;
       if (cells.has(key(h))) return `the body would sit on the jumper end at ${holeName(...h)}`;
     }
-    const over = jumperOver(c.path[0], c.path[1], { parts: { [pp.ref]: pp } });
-    if (over) return `the jumper ${describe(c)} would run over the body of ${pp.ref}`;
   }
   return null;
 }
@@ -620,7 +625,9 @@ function groupNets(conn, pn) {
 
 /**
  * Can conductor `c` be added? Returns null or a human-readable reason (the same rules the
- * checker applies, plus: no new short, jumpers straight, one leg per pin).
+ * checker applies, plus: no new short, one leg per pin). A jumper is a straight insulated
+ * wire between any two holes (any angle): only its ends matter, it may fly over holes, pads,
+ * leads and conductors; over a part body it is allowed (see jumperOver: a warning).
  */
 export function conductorProblem(state, nl, c) {
   const W = state.width, H = state.height;
@@ -630,14 +637,8 @@ export function conductorProblem(state, nl, c) {
   if (c.kind === "jumper") {
     const [a, b] = c.path;
     if (c.path.length !== 2 || same(a, b)) return "a jumper needs two different holes";
-    if (a[0] !== b[0] && a[1] !== b[1]) return "a jumper runs straight along a row or a column";
-    for (const h of c.path) {
-      if (leads.has(key(h))) return `jumper end ${holeName(...h)} already holds the lead ${leads.get(key(h)).join(".")}`;
-      for (const [ref, pp] of Object.entries(state.parts))
-        if (geom(pp).cells.some((x) => same(x, h))) return `jumper end ${holeName(...h)} is under the body of ${ref}`;
-    }
-    const over = jumperOver(a, b, state);
-    if (over) return `a jumper can't pass over a part body (${over})`;
+    const why = jumperEndProblem(state, leads, a) || jumperEndProblem(state, leads, b);
+    if (why) return why;
   } else {
     if (c.path.length < 2) return "needs at least 2 holes";
     for (let i = 0; i + 1 < c.path.length; i++)
@@ -769,12 +770,37 @@ export function bridgeTargets(state, nl, a) {
   return out;
 }
 
+/** Why hole h can't take a jumper end (a lead in it, or under a body), or null. */
+export function jumperEndProblem(state, leads, h) {
+  if (leads.has(key(h))) return `jumper end ${holeName(...h)} already holds the lead ${leads.get(key(h)).join(".")}`;
+  for (const [ref, pp] of Object.entries(state.parts))
+    if (geom(pp).cells.some((x) => same(x, h))) return `jumper end ${holeName(...h)} is under the body of ${ref}`;
+  return null;
+}
+
+/** Every hole a jumper from a can end at (any angle): Map holeKey -> [a, b]. The same verdicts
+ *  as conductorProblem (valid ends, no new short), computed with one connectivity pass. */
 export function jumperTargets(state, nl, a) {
   const out = new Map();
-  for (let x = 0; x < state.width; x++)
-    if (x !== a[0] && !conductorProblem(state, nl, { kind: "jumper", path: [a, [x, a[1]]] })) out.set(key([x, a[1]]), [a, [x, a[1]]]);
+  const leads = leadHoles(state);
+  if (jumperEndProblem(state, leads, a)) return out;
+  const cells = new Set();
+  for (const pp of Object.values(state.parts)) for (const c of geom(pp).cells) cells.add(key(c));
+  const ph = pinHoles(state, nl);
+  const pn = pinNet(nl);
+  const conn = connectivity(state, nl, ph);
+  const gn = groupNets(conn, pn);
+  const existing = [...gn.values()];
+  const netsAt = (h) => gn.get(conn.uf.find(key(h))) || [];
+  const na = netsAt(a);
   for (let y = 0; y < state.height; y++)
-    if (y !== a[1] && !conductorProblem(state, nl, { kind: "jumper", path: [a, [a[0], y]] })) out.set(key([a[0], y]), [a, [a[0], y]]);
+    for (let x = 0; x < state.width; x++) {
+      const b = [x, y], k = key(b);
+      if (same(a, b) || leads.has(k) || cells.has(k)) continue;
+      const nets = [...new Set(na.concat(netsAt(b)))];
+      if (nets.length > 1 && !existing.some((ns) => nets.every((n) => ns.includes(n)))) continue;
+      out.set(k, [a, b]);
+    }
   return out;
 }
 

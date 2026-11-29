@@ -20,7 +20,8 @@ KEEP = {"03-short-refused.png": "editor_short_refused.png",
         "06-auto-result-bottom.png": "editor_auto_result.png",
         "07-diagonal-ghost.png": "editor_diagonal_ghost.png",
         "08-diagonal-complete-top.png": "editor_diagonal_top.png",
-        "09-diagonal-complete-bottom.png": "editor_diagonal_bottom.png"}
+        "09-diagonal-complete-bottom.png": "editor_diagonal_bottom.png",
+        "10-jumper-over-occupied-hole.png": "editor_jumper_any_angle.png"}
 
 
 def main():
@@ -34,12 +35,13 @@ def main():
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         led = ws.create_from_example("led_resistor")["id"]
         diag = ws.create_from_example("led_resistor")["id"]
+        jump = ws.create_from_example("led_resistor")["id"]
         auto = ws.create_from_example("astable_555")["id"]
         run = ws.new_run_dir(auto, "job1")
         shutil.copy(ROOT / "examples/out/astable_555/layout.json", run / "layout.json")
         ws.finish_run(auto, "job1", "done")
         out = tmp / "shots"
-        subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, led, auto, str(out), diag],
+        subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, led, auto, str(out), diag, jump],
                        check=True, env=ENV)
         ce = ws.create_from_example("ce_amplifier")["id"]
         lay = json.loads((ROOT / "examples/out/ce_amplifier/layout.json").read_text())

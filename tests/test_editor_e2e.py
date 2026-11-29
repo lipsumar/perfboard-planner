@@ -61,7 +61,8 @@ def test_editor_end_to_end(server, tmp_path):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     out = tmp_path / "shots"
     diag = ws.create_from_example("led_resistor")["id"]
-    r = subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, pid, auto, str(out), diag],
+    jump = ws.create_from_example("led_resistor")["id"]
+    r = subprocess.run([NODE, str(ROOT / "tests/e2e/editor_e2e.mjs"), base, pid, auto, str(out), diag, jump],
                        capture_output=True, text=True, timeout=240, env=ENV)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "all steps passed" in r.stdout
@@ -85,3 +86,10 @@ def test_editor_end_to_end(server, tmp_path):
     res = check(layout_from_dict(data), load_netlist(ws.paths(diag)[0]))
     assert res.ok, res.lines()
     assert main(["check", str(saved), str(ws.paths(diag)[0])]) == 0
+    # the jumper board: GND closed by a diagonal jumper over R1.2's hole, no warning
+    saved = ws.editor_layout_path(jump)
+    data = json.loads(saved.read_text())
+    assert [c["path"] for c in data["conductors"] if c["kind"] == "jumper"] == [[[4, 3], [6, 5]]]
+    res = check(layout_from_dict(data), load_netlist(ws.paths(jump)[0]))
+    assert res.ok and not res.warnings, res.lines()
+    assert main(["check", str(saved), str(ws.paths(jump)[0])]) == 0

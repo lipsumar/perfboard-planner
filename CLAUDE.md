@@ -47,6 +47,10 @@
   the two parts is free (legacy results stay byte-identical); span range `lead_span_mm` (dropped from
   to_dict when empty). Planner never produces `to`. Keep Python and editor-model.js identical
   (sqrt, not hypot, in new geometry).
+- Jumpers (docs/editor.md#jumpers): straight between ANY two holes (any angle); only the two ends
+  matter (no lead, not under a body, no short). Over a part body = checker WARNING (not error),
+  same in editor-model.js; the planner/router still never does it (hard rule there, test on
+  examples). Jumper length = Euclidean holes (int on a row/column, else round 2). Format unchanged.
 - Browser tests: `scripts/setup_browser.sh` installs Playwright + chromium-headless-shell into
   git-ignored `tools/playwright/` (missing system libs/fonts extracted from .debs into a sysroot, no
   root); `source tools/pw-env.sh`. `tests/test_editor_e2e.py` skips when absent. Screenshots:

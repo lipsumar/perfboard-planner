@@ -1,7 +1,8 @@
 """Independent connectivity + design-rule checker.
 
 Works only from the physical layout (lead holes, leg bends, bridges, bare wires,
-jumpers). It recomputes electrical nets with union-find over holes and compares
+jumpers). A jumper is an insulated straight wire between any two holes (any angle); only its
+two end holes connect, and one passing over a part body is a warning, not an error. It recomputes electrical nets with union-find over holes and compares
 the resulting pin partition with the netlist. The router's net labels are ignored."""
 from __future__ import annotations
 
@@ -82,7 +83,7 @@ def _adjacent(a, b) -> bool:
 
 
 def _jumper_over(a, b, layout: Layout) -> str | None:
-    """Ref of a part whose body a straight top-side jumper a-b passes over, if any."""
+    """Ref of a part whose body a straight top-side jumper a-b (any direction) passes over."""
     n = max(abs(a[0] - b[0]), abs(a[1] - b[1])) * 4
     shapes = [(ref, pp.shape()) for ref, pp in layout.parts.items()]
     for i in range(1, n):
@@ -183,9 +184,11 @@ def _check(layout: Layout, netlist: Netlist) -> CheckResult:
                     res.rule_errors.append(f"{tag}: end {hole_name(*h)} already holds lead {lead_owner[h]}")
                 if h in body_cells:
                     res.rule_errors.append(f"{tag}: end {hole_name(*h)} is under a part body")
+            # insulated: it may fly over holes, pads, leads and other conductors; only its two
+            # ends connect. Over a part body it is allowed but flagged (the planner never does it).
             over = _jumper_over(c.path[0], c.path[1], layout)
             if over:
-                res.rule_errors.append(f"{tag}: runs over a part body ({over}) on the top side")
+                res.warnings.append(f"{tag}: runs over a part body ({over}) on the top side")
             continue
         if len(c.path) < 2:
             res.rule_errors.append(f"{tag}: needs at least 2 holes")

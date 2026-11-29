@@ -110,7 +110,7 @@ def test_router_jumper_when_walled_in():
 
 def test_jumper_never_crosses_a_body():
     """With a pin header as the wall there is no legal jumper: the net stays unrouted
-    (and the checker would flag a jumper over the header)."""
+    (the planner never routes over a body; the checker would warn about a jumper over it)."""
     from perfboard.netlist import Component, Net, Netlist
     from perfboard.layout import Conductor, PlacedPart
     wall = PartSpec(ref="J9", kind="connector", package="sip", pins=7, span=1, reach=0)
@@ -124,7 +124,9 @@ def test_jumper_never_crosses_a_body():
     assert not any(c.kind == "jumper" for c in res.layout.conductors)
     assert res.layout.unrouted
     res.layout.conductors.append(Conductor("jumper", [(3, 1), (3, 3)], "S"))
-    assert any("over a part body" in e for e in check(res.layout, nl).rule_errors)
+    r = check(res.layout, nl)   # the editor may do it: a warning, not an error
+    assert any("over a part body (J9)" in w for w in r.warnings)
+    assert not any("over a part body" in e for e in r.rule_errors)
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch, capsys):

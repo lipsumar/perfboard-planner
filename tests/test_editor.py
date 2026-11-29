@@ -38,7 +38,7 @@ def py_verdict(layout_d, nl):
         nets_of_short.append("+".join(s[len("nets "):s.index(" are connected via ")].split(" + ")))
     return {"ok": res.ok, "missing": sorted(m.split(" ")[1] for m in res.missing),
             "shorts": sorted(nets_of_short), "rule_errors": sorted(res.rule_errors),
-            "warnings": len(res.warnings)}
+            "warnings": sorted(res.warnings)}
 
 
 def example_cases():
@@ -54,7 +54,7 @@ def mutate(d, rng):
     d = copy.deepcopy(d)
     W, H = d["width"], d["height"]
     op = rng.choice(["drop", "drop", "shift", "rotate", "bridge", "wire", "longleg", "jumper", "unplace",
-                     "corner", "dupleg", "shrink"])
+                     "corner", "dupleg", "shrink", "anyjumper", "anyjumper"])
     conds = d["conductors"]
     if op == "drop" and conds:
         conds.pop(rng.randrange(len(conds)))
@@ -96,6 +96,10 @@ def mutate(d, rng):
         p = rng.choice(d["parts"])
         y = p["y"]
         conds.append({"kind": "jumper", "path": [[max(0, p["x"] - 2), y], [min(W - 1, p["x"] + 3), y]], "pin": None})
+    elif op == "anyjumper":   # any two holes, any angle (sometimes the same hole, or off the board)
+        a = [rng.randrange(W), rng.randrange(H)]
+        b = [rng.randrange(-1, W + 1), rng.randrange(H)] if rng.random() < 0.9 else list(a)
+        conds.append({"kind": "jumper", "path": [a, b], "pin": None})
     elif op == "unplace" and len(d["parts"]) > 1:
         gone = d["parts"].pop(rng.randrange(len(d["parts"])))["ref"]
         d["conductors"] = [c for c in conds if not (c.get("pin") and c["pin"][0] == gone)]
@@ -141,6 +145,11 @@ def test_checker_agrees_on_examples_and_mutations():
         ok_count += p["ok"]
     # the unmutated examples are all fine; the mutations break most of them
     assert len(list(example_cases())) <= ok_count < len(py) * 0.6
+    # some free-angle jumpers fly over a body (a warning), some are diagonal and fine
+    assert any("runs over a part body" in w for _, p in py for w in p["warnings"])
+    assert any(p["ok"] and any(c["kind"] == "jumper" and c["path"][0][0] != c["path"][1][0]
+                               and c["path"][0][1] != c["path"][1][1] for c in v["conductors"])
+               for (_, p), v in zip(py, (c["layout"] for c in cases)))
 
 
 def test_examples_load_fully_connected_in_the_editor():
@@ -181,22 +190,23 @@ def test_layout_built_with_the_editor_rules_passes_the_python_checker():
         {"op": "bridge", "path": [[5, 4], [6, 4]]},
         {"op": "bridge", "path": [[1, 1], [2, 1]]},                          # VCC-GND short: refused
         {"op": "wire", "path": [[6, 6], [6, 7], [7, 7], [8, 7]]},
-        {"op": "jumper", "path": [[4, 7], [4, 2]]},                          # over R1: refused
+        {"op": "jumper", "path": [[4, 7], [4, 2]]},                          # over R1: a warning
         {"op": "jumper", "path": [[8, 7], [8, 1]]},
         {"op": "wire", "path": [[8, 1], [7, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1]]},
     ]
     [r] = run_js([{"kind": "build", "netlist": nl.to_dict(), "specs": specs, "width": 10, "height": 8,
                    "ops": ops}])
     refused = [i for i, why in enumerate(r["refusals"]) if why]
-    assert refused == [2, 5, 7, 9, 11], r["refusals"]
+    assert refused == [2, 5, 7, 9], r["refusals"]
     assert "collide with R1" in r["refusals"][2]
     assert "too long" in r["refusals"][5]
     assert "already bent" in r["refusals"][7]
     assert r["refusals"][9].startswith("short:") and "GND" in r["refusals"][9] and "VCC" in r["refusals"][9]
-    assert "R1" in r["refusals"][11]
     assert r["ok"] and r["complete"] and r["rats"]["done"] == r["rats"]["total"] == 3
+    assert "jumper #4 (E8 -> E3): runs over a part body (R1) on the top side" in r["warnings"]
     lay = layout_from_dict(r["json"])
     assert check(lay, nl).ok
+    assert sorted(check(lay, nl).warnings) == sorted(r["warnings"])
     assert {c.kind for c in lay.conductors} == {"leg", "bridge", "wire", "jumper"}
 
 
@@ -337,16 +347,71 @@ def test_diagonal_resistor_built_with_the_editor_rules():
         {"op": "place", "ref": "R1", "x": 1, "y": 3, "to": [4, 6]},
         {"op": "leg", "path": [[1, 3], [1, 2], [1, 1]], "pin": ["R1", "1"]},
         {"op": "wire", "path": [[4, 6], [4, 7], [5, 7], [6, 7], [7, 7], [7, 6]]},
-        {"op": "jumper", "path": [[0, 5], [5, 5]]},                      # over R1's body: refused
+        {"op": "jumper", "path": [[0, 5], [5, 5]]},                      # over R1's body: a warning
         {"op": "wire", "path": [[6, 6], [6, 5], [6, 4], [6, 3], [6, 2], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1]]},
     ]
     [r] = run_js([{"kind": "build", "netlist": nl.to_dict(), "specs": specs, "width": 10, "height": 9, "ops": ops}])
     refused = [i for i, why in enumerate(r["refusals"]) if why]
-    assert refused == [2, 3, 4, 8], r["refusals"]
+    assert refused == [2, 3, 4], r["refusals"]
     assert "too long" in r["refusals"][2] and "too short" in r["refusals"][3]
     assert "collide with D1" in r["refusals"][4]
-    assert "R1" in r["refusals"][8]
+    assert any("runs over a part body (R1)" in w for w in r["warnings"])
     assert r["ok"] and r["complete"]
     lay = layout_from_dict(r["json"])
     assert lay.parts["R1"].to == (4, 6)
     assert check(lay, nl).ok
+
+
+def test_jumper_at_any_angle_over_an_occupied_hole():
+    """A jumper is a straight insulated wire between any two holes: here a diagonal one closes
+    GND right over R1.2's lead hole and the bridge on it. Only its ends count: a lead or a body
+    under an end, or a new short, is refused; flying over a body is a warning (other tests)."""
+    nl, specs = _specs("led_resistor")
+    ops = [
+        {"op": "place", "ref": "J1", "x": 1, "y": 1},
+        {"op": "place", "ref": "R1", "x": 1, "y": 4},
+        {"op": "place", "ref": "D1", "x": 6, "y": 6},
+        {"op": "leg", "path": [[1, 4], [1, 3], [1, 2], [1, 1]], "pin": ["R1", "1"]},
+        {"op": "leg", "path": [[7, 6], [7, 5], [7, 4], [6, 4]], "pin": ["D1", "2"]},
+        {"op": "bridge", "path": [[5, 4], [6, 4]]},
+        {"op": "wire", "path": [[2, 1], [3, 1], [4, 1], [4, 2], [4, 3]]},
+        {"op": "jumper", "path": [[4, 3], [5, 4]]},     # 7: end on R1.2's lead: refused
+        {"op": "jumper", "path": [[4, 3], [3, 4]]},     # 8: end under R1's body: refused
+        {"op": "jumper", "path": [[4, 3], [7, 5]]},     # 9: GND onto the N_LED leg: short, refused
+        {"op": "jumper", "path": [[4, 3], [4, 3]]},     # 10: one hole: refused
+        {"op": "jumper", "path": [[4, 3], [6, 5]]},     # 11: diagonal over E5 (R1.2 + bridge): fine
+        {"op": "bridge", "path": [[6, 5], [6, 6]]},
+    ]
+    [r] = run_js([{"kind": "build", "netlist": nl.to_dict(), "specs": specs, "width": 10, "height": 8, "ops": ops}])
+    refused = [i for i, why in enumerate(r["refusals"]) if why]
+    assert refused == [7, 8, 9, 10], r["refusals"]
+    assert "already holds the lead R1.2" in r["refusals"][7]
+    assert "under the body of R1" in r["refusals"][8]
+    assert r["refusals"][9].startswith("short:") and "GND" in r["refusals"][9] and "N_LED" in r["refusals"][9]
+    assert r["ok"] and r["complete"] and not r["warnings"], r
+    lay = layout_from_dict(r["json"])
+    res = check(lay, nl)
+    assert res.ok and not res.warnings, res.lines()
+    [j] = [c for c in lay.conductors if c.kind == "jumper"]
+    assert j.path == [(4, 3), (6, 5)] and j.length() == 2.83
+    assert lay.stats()["jumper_length"] == 2.83 == r["json"]["stats"]["jumper_length"]
+    # the same diagonal jumper ending on R1.2 instead is a rule error for the Python checker too
+    lay.conductors[-2].path[1] = (5, 4)
+    assert any("already holds lead R1.2" in e for e in check(lay, nl).rule_errors)
+
+
+def test_jumper_targets_match_the_rule():
+    """jumperTargets (fast, one connectivity pass) gives exactly the ends conductorProblem allows,
+    from several start holes on every example board, minus a few conductors."""
+    rng = random.Random(5)
+    cases = []
+    for name, nl, d in example_cases():
+        d = copy.deepcopy(d)
+        for _ in range(3):
+            if d["conductors"]:
+                d["conductors"].pop(rng.randrange(len(d["conductors"])))
+        starts = [[rng.randrange(d["width"]), rng.randrange(d["height"])] for _ in range(3)]
+        cases.append({"kind": "jtargets", "netlist": nl.to_dict(), "layout": d, "starts": starts})
+    res = run_js(cases)
+    assert all(not j["bad"] for j in res), [j["bad"][:3] for j in res if j["bad"]]
+    assert sum(j["found"] for j in res) > 100

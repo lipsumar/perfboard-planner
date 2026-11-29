@@ -51,11 +51,15 @@ open), or go to `http://127.0.0.1:8765/editor#p=<project id>` directly.
   * **Bare wire** (`W`): click the start, then each corner (a click that isn't in line makes an
     L, horizontal first). Click the last hole again or press Enter to finish. Backspace removes
     the last corner. The preview is green or red with the reason.
-  * **Jumper** (`J`): a straight insulated wire on the top side, between two lead-free holes that
-    are not under a body. It may not pass over a part body. The valid end holes light up.
+  * **Jumper** (`J`): a straight insulated wire on the top side between **any two holes**, at any
+    angle (rows, columns, diagonals, any slope). Only its two end holes matter: each must be
+    free of leads and not under a body, and the jumper must not short two nets. In between it
+    flies over anything: holes, pads, leads, legs, bridges, wires, other jumpers. Every valid
+    end hole lights up, and hovering one shows the jumper with its length. One that passes over
+    a part body is allowed but drawn orange and listed as a **warning** (see below).
   Anything that would touch another net's pad or conductor is refused: *“short: this would connect
   GND (J1.2) and VCC (J1.1)”*. The same goes for a leg that is too long, a second bend on the
-  same pin, a jumper over a body, overlapping parts, a lead in a jumper hole, and so on.
+  same pin, overlapping parts, a lead in a jumper hole, and so on.
 * **Views**: top (component side) and bottom (copper side, mirrored left-right as you see it
   when you flip the board). `F` flips. Connection tools switch to the bottom view (jumper: top),
   and placing switches to the top.
@@ -92,8 +96,8 @@ open), or go to `http://127.0.0.1:8765/editor#p=<project id>` directly.
   For an angled part, the whole hole-to-hole line counts as a keep-out: no other part's lead
   within 0.3 hole of it (a lead standing in a hole would touch it), no other body over it, and
   no other lying lead crossing it. Insulated jumpers may cross it, as they cross leads anywhere.
-  Holes under the body or within 0.3 hole of the leads can't take a jumper end. A jumper still
-  may not pass over the body (sampled at quarter-hole steps, as before).
+  Holes under the body or within 0.3 hole of the leads can't take a jumper end. A jumper over
+  the body is a warning, as over any body (sampled at quarter-hole steps).
 * **Legs, bridges, wires** on the back are unchanged: they start at the part's holes, which
   are ordinary grid holes, so bending reach (counted in holes along rows and columns, at most
   one corner), bridges between neighbours and wires all work the same.
@@ -107,6 +111,29 @@ open), or go to `http://127.0.0.1:8765/editor#p=<project id>` directly.
 * **Drawing and build guide**: the SVG render (`render.py`) and the editor draw the part as a
   straight one of the right length, turned to its angle (mirrored on the bottom view). The
   build guide says “axial, lying flat, at an angle, leads 10.8 mm apart” with both holes.
+
+### Jumpers
+
+![A diagonal jumper over an occupied hole](img/editor_jumper_any_angle.png)
+
+An insulated jumper is a straight piece of insulated wire on the component side, soldered in
+two holes. So the editor (and the Python checker) only look at those two holes:
+
+* **Refused** (a rule error): an end off the board, both ends in one hole, an end in a hole
+  that holds a lead, an end under a part body (or within 0.3 hole of an angled part's lying
+  lead), and anything that would short two nets. An end may share a hole with a wire, a leg or
+  a bridge of the right net: that's how it connects.
+* **Allowed**: any direction and length; passing over holes, pads, leads, bent legs, bridges,
+  bare wires and other jumpers (it is insulated, so it connects nothing it flies over).
+* **Allowed with a warning**: passing over a part body (“jumper #4 (E8 -> E3): runs over a part
+  body (R1) on the top side”). It is buildable (the wire goes over or around the part), but it is
+  untidy and awkward over a tall part, and the planner never does it: its router keeps this as a
+  hard rule, and a test checks that no example layout has the warning. A warning doesn't stop a
+  layout from being complete or from passing `perfboard check`.
+
+A jumper's length is its straight length (layout stats and the build guide): 4 holes along a
+row, 2.83 holes (7.2 mm) for E4 → G6. The file format is unchanged: a jumper is still `"path":
+[[x1, y1], [x2, y2]]`, so every older layout and every planner output loads and checks as before.
 
 ## Architecture
 
@@ -124,13 +151,16 @@ open), or go to `http://127.0.0.1:8765/editor#p=<project id>` directly.
   of `parts.py` (footprints, rotation, body shapes, collision), `layout.py` (stats) and
   `checker.py` (all design rules, union-find connectivity, missing connections, shorts,
   warnings), with the same numbers and messages. The editor's extra rules (`placementProblem`,
-  `conductorProblem`: no new short, straight jumpers, one bend per pin), the ratsnest and the
-  valid-target search (`legTargets`, `bridgeTargets`, `jumperTargets`) are built on top of it.
+  `conductorProblem`: no new short, one bend per pin), the ratsnest and the valid-target search
+  (`legTargets`, `bridgeTargets`, `jumperTargets`) are built on top of it. `jumperTargets` scores
+  every hole of the board with one connectivity pass (a test checks it gives exactly the ends
+  `conductorProblem` allows).
 * **Both implementations must agree** (`tests/test_editor.py`): footprints for every example part,
   every span and rotation; the checker's verdict (ok, split nets, shorted nets, every rule error
   message, warning count) on every example layout and 360 mutated ones (moved, rotated or
   removed parts, dropped conductors, over-long legs, legs with 2 corners, duplicate bends, random
-  bridges and wires, jumpers over bodies, a shrunk board); a layout built click by click with the
+  bridges and wires, jumpers over bodies, jumpers between random holes at any angle, a shrunk
+  board), warnings included word for word; a layout built click by click with the
   editor's rules passes the Python checker. Every automatic example layout loads in the editor
   as complete, and what the editor would save from it passes the Python checker again.
 * **Server**: `GET /api/projects/{id}/editor` (netlist, part data from the parts file, the saved
@@ -164,12 +194,15 @@ conductor's `net` is informational (recomputed from the copper on save), as in t
 `tests/test_editor_e2e.py` runs `tests/e2e/editor_e2e.mjs` in headless Chromium against a real
 server. The script places the parts of `led_resistor` (rotation, a refused overlap), rotates and
 moves with undo, checks the hover info and net highlight, and makes every connection with the
-four tools. On the way it checks the leg targets and gets four refusals: a leg out of reach, a
-bridge to a non-neighbour, a VCC/GND short, and a jumper over R1. On a second project it places
+four tools. On the way it checks the leg targets and gets three refusals: a leg out of reach, a
+bridge to a non-neighbour, a VCC/GND short; a jumper over R1 is accepted with a warning (and
+undone). On a second project it places
 R1 **at an angle** between two chosen holes (B4 → E7, after refusing a 17.8 mm span and a
-position lying over D1's lead), connects it, refuses a jumper across its body, moves one end by
+position lying over D1's lead), connects it, gets a warning for a jumper across its body, moves one end by
 click and by drag (and back to a straight span, which becomes an ordinary part), then saves
-and reloads. Then it tests undo/redo, the
+and reloads. On a third one it closes GND with a **diagonal jumper flying over an occupied
+hole** (E4 → G6, over R1.2's lead and the bridge on it), after refusing an end on that lead and
+a short onto the N_LED leg; no warning, saved and reloaded. Then it tests undo/redo, the
 problems list, saving (the Python checker agrees), reloading, deleting a conductor, and loading
 the automatic result of another project (complete). The saved file is then checked by the
 Python checker and by `perfboard check`. The test is **skipped** when Playwright or the browser

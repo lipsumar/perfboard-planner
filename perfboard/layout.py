@@ -80,17 +80,22 @@ class PlacedPart:
 @dataclass
 class Conductor:
     kind: str                     # leg | bridge | wire | jumper
-    path: list[Hole]              # holes in order; jumper: exactly its 2 ends
+    path: list[Hole]              # holes in order; jumper: exactly its 2 ends (any angle)
     net: str = ""                 # informational label (the checker ignores it)
     pin: tuple[str, str] | None = None  # legs: (ref, netlist pin)
 
     def edges(self):
         return list(zip(self.path, self.path[1:]))
 
-    def length(self) -> int:
+    def length(self) -> int | float:
+        """Holes stepped (leg, bridge, wire); a jumper: its straight length in holes (an int
+        along a row or column, else rounded to 0.01)."""
         if self.kind == "jumper":
             (x0, y0), (x1, y1) = self.path
-            return abs(x0 - x1) + abs(y0 - y1)
+            dx, dy = x0 - x1, y0 - y1
+            if dx == 0 or dy == 0:
+                return abs(dx) + abs(dy)
+            return round(math.sqrt(dx * dx + dy * dy), 2)
         return len(self.path) - 1
 
     def corners(self) -> int:
@@ -102,6 +107,12 @@ class Conductor:
 
     def describe(self) -> str:
         return " -> ".join(hole_name(*h) for h in self.path)
+
+
+def _total(lengths) -> int | float:
+    """Sum in list order; an int while every length is one, else rounded to 0.01."""
+    t = sum(lengths)
+    return t if isinstance(t, int) else round(t, 2)
 
 
 @dataclass
@@ -141,7 +152,7 @@ class Layout:
             "bare_wires": len(by["wire"]),
             "bare_wire_length": sum(c.length() for c in by["wire"]),
             "jumpers": len(by["jumper"]),
-            "jumper_length": sum(c.length() for c in by["jumper"]),
+            "jumper_length": _total(c.length() for c in by["jumper"]),
         }
 
     def to_dict(self) -> dict:

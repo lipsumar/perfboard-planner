@@ -59,6 +59,7 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid #c9c
 .hint { position: absolute; left: 10px; bottom: 8px; background: rgba(255,253,248,.92); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; color: var(--muted); pointer-events: none; max-width: calc(100% - 20px); }
 .msg { position: absolute; left: 50%; transform: translateX(-50%); top: 10px; padding: 6px 14px; border-radius: 8px; font-size: 13px; background: #fff; border: 1px solid var(--line); box-shadow: 0 3px 12px rgba(0,0,0,.1); max-width: 80%; }
 .msg.bad { background: #fdecea; border-color: #e6b3ae; color: var(--bad); }
+.msg.warn { background: #fdf3e1; border-color: #e8c98a; color: var(--warn); }
 .msg.ok { background: #eaf5ee; border-color: #a9d2b7; color: #1d5c3a; }
 
 .status { border-radius: 10px; padding: 10px 12px; background: #f6f1e6; border: 1px solid var(--line); }

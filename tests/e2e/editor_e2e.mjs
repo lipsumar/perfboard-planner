@@ -6,7 +6,10 @@
 // Then, on a second led_resistor project, R1 goes diagonally between two chosen holes (a too-long
 // span and a collision refused), gets connected, has one end moved (click, then drag), and the
 // board is saved and reloaded.
-//   usage: node tests/e2e/editor_e2e.mjs BASE_URL PROJECT_ID AUTO_PROJECT_ID OUT_DIR [DIAG_PROJECT_ID]
+// On a third one (JUMP_PROJECT_ID), GND is closed by a diagonal jumper flying over R1.2's lead
+// hole and the bridge on it (Emmanuel's case: a jumper over an occupied hole); its ends' rules
+// are still enforced, and one over a body is only a warning.
+//   usage: node tests/e2e/editor_e2e.mjs BASE_URL PROJECT_ID AUTO_PROJECT_ID OUT_DIR [DIAG_PROJECT_ID [JUMP_PROJECT_ID]]
 // Playwright comes from NODE_PATH (project-local install, see docs/editor.md).
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -14,7 +17,7 @@ import { mkdirSync } from "node:fs";
 
 const require = createRequire((process.env.NODE_PATH || ".") + "/");
 const { chromium } = require("playwright");
-const [BASE, PID, AUTO_PID, OUT, DIAG_PID] = process.argv.slice(2);
+const [BASE, PID, AUTO_PID, OUT, DIAG_PID, JUMP_PID] = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
@@ -41,6 +44,11 @@ const nConds = () => ed(() => window.__ed.state.conductors.length);
 async function expectRefused(re) {
   const m = await msg();
   assert.equal(m.kind, "bad", `expected a refusal, got: ${m.text}`);
+  assert.match(m.text, re);
+}
+async function expectWarn(re) {
+  const m = await msg();
+  assert.equal(m.kind, "warn", `expected a warning, got: ${m.text}`);
   assert.match(m.text, re);
 }
 async function expectOk(re) {
@@ -145,7 +153,7 @@ await shot("03-short-refused");
 await page.keyboard.press("Escape");
 const before = await nConds();
 
-step("wire from D1.1 to a free hole, then a jumper over R1 (refused) and a good jumper");
+step("wire from D1.1 to a free hole, then a jumper over R1 (allowed with a warning, undone) and a good jumper");
 await page.keyboard.press("w");
 await click(6, 6);
 await click(6, 7);
@@ -156,9 +164,13 @@ assert.equal(await nConds(), before + 1);
 await page.keyboard.press("j");
 assert.equal(await ed(() => window.__ed.view), "top");
 await click(4, 7);
+await hover(4, 2);
+assert.match(await page.textContent("#hint"), /passes over the body of R1/);
 await click(4, 2);
-await expectRefused(/over a part body \(R1\)/);
-await page.keyboard.press("Escape");
+await expectWarn(/passes over the body of R1/);
+assert.equal(await page.locator("#problems li.warn", { hasText: "runs over a part body (R1)" }).count(), 1);
+await page.keyboard.press("Control+z");
+assert.equal(await nConds(), before + 1);
 await click(8, 7);
 await click(8, 1);
 await expectOk(/Jumper/);
@@ -300,12 +312,12 @@ if (DIAG_PID) {
   await page.keyboard.press("f");
   await shot("08-diagonal-complete-top");
 
-  step("diagonal: a jumper over the angled body is refused");
+  step("diagonal: a jumper over the angled body is allowed with a warning (undone)");
   await page.keyboard.press("j");
   await click(0, 5);
   await click(5, 5);
-  await expectRefused(/over a part body \(R1\)/);
-  await page.keyboard.press("Escape");
+  await expectWarn(/passes over the body of R1/);
+  await page.keyboard.press("Control+z");
 
   step("diagonal: select R1, click its end E7, then F7: lead 2 moves, the leg of lead 1 stays");
   await page.keyboard.press("v");
@@ -355,6 +367,78 @@ if (DIAG_PID) {
   await page.waitForSelector("body[data-ready='1']");
   assert.equal((await status()).complete, "1");
   assert.deepEqual(await ed(() => window.__ed.state.parts.R1.to), [4, 6]);
+}
+
+if (JUMP_PID) {
+  step("jumper: open a third led_resistor project, place J1, R1, D1");
+  await page.goto(`${BASE}/editor#p=${JUMP_PID}`);
+  await page.waitForFunction((pid) => window.__ed.pid === pid && document.body.dataset.ready === "1", JUMP_PID);
+  await page.fill("#board-w", "10");
+  await page.fill("#board-h", "8");
+  await page.click("#btn-resize");
+  for (const [ref, x, y] of [["J1", 1, 1], ["R1", 1, 4], ["D1", 6, 6]]) {
+    await page.click(`#parts li[data-ref="${ref}"]`);
+    await click(x, y);
+    if (ref !== "J1") await click(x, y);
+    await expectOk(new RegExp(`${ref} placed`));
+  }
+  step("jumper: VCC and N_LED with legs and a bridge (bridge on R1.2 at F5), GND wire to E4");
+  await page.keyboard.press("l");
+  await click(1, 4);
+  await click(1, 1);
+  await click(7, 6);
+  await click(6, 4);
+  await page.keyboard.press("b");
+  await click(5, 4);
+  await click(6, 4);
+  await expectOk(/Bridge/);
+  await page.keyboard.press("w");
+  await click(2, 1);
+  await click(4, 1);
+  await click(4, 3);
+  await click(4, 3);
+  await expectOk(/Wire/);
+  assert.equal((await status()).done, "2");
+
+  step("jumper: from E4, the end holes are checked (a lead, a short), not what lies between");
+  await page.keyboard.press("j");
+  await click(4, 3);
+  // any angle: holes off its row and column are offered
+  assert.equal(await page.locator('#g-overlay .target[data-hole="6,5"]').count(), 1);
+  assert.equal(await page.locator('#g-overlay .target[data-hole="9,7"]').count(), 1);
+  await click(5, 4);   // R1.2's own hole as an end: refused
+  await expectRefused(/already holds the lead R1\.2/);
+  await click(7, 5);   // onto the N_LED leg: short
+  await expectRefused(/short: this would connect GND .*N_LED|short: this would connect N_LED .*GND/);
+  await hover(6, 5);   // diagonal E4 -> G6, right over F5 (R1.2's lead and the bridge)
+  assert.match(await page.textContent("#hint"), /Jumper E4 -> G6, 7\.2 mm$/);
+  await ed(() => { document.getElementById("msg").hidden = true; });
+  await shot("10-jumper-over-occupied-hole");
+  await click(6, 5);
+  await expectOk(/Jumper E4 -> G6/);
+  await page.keyboard.press("b");
+  await click(6, 5);
+  await click(6, 6);
+  await expectOk(/connection/);
+  let js = await status();
+  assert.equal(js.complete, "1");
+  assert.equal(js.shorts, "0");
+  assert.equal(await page.locator("#problems li.warn", { hasText: "Warning:" }).count(), 0);
+  await page.keyboard.press("f");
+  await page.mouse.move(5, 5);
+  await shot("11-jumper-diagonal-top");
+
+  step("jumper: save, the Python checker agrees; reload");
+  await page.click("#btn-save");
+  await page.waitForFunction(() => document.querySelector("#server-check").dataset.ok !== undefined);
+  const jc = await page.$eval("#server-check", (e) => ({ ...e.dataset, text: e.textContent }));
+  assert.equal(jc.ok, "1", jc.text);
+  assert.equal(jc.agree, "1", jc.text);
+  await page.reload();
+  await page.waitForSelector("body[data-ready='1']");
+  assert.equal((await status()).complete, "1");
+  assert.deepEqual(await ed(() => window.__ed.state.conductors.filter((c) => c.kind === "jumper").map((c) => c.path)),
+    [[[4, 3], [6, 5]]]);
 }
 
 assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));

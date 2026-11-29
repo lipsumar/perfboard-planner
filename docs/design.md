@@ -67,7 +67,7 @@ All of them follow grid lines (orthogonal steps between neighbouring holes):
 | **Leg bend** | starts at its own pin's hole, at most `r` steps long, at most one corner. One bend per pin. |
 | **Solder bridge** | joins exactly two **adjacent** (orthogonal, distance 1) pads. A short chain of bridges (≤ 2 steps) is allowed and is listed as separate bridges. |
 | **Bare wire** | tinned copper wire laid along the grid on the back, soldered to every pad it passes over. Used when a run is ≥ 3 steps and can't be covered by legs. |
-| **Insulated jumper** | goes on the top side, straight along a row or column, through two holes that hold no lead and sit outside every body. It may cross other conductors and leads but **never passes over a part body** (sampled at quarter pitch; the checker enforces it). Each end joins whatever is on its pad on the back. |
+| **Insulated jumper** | goes on the top side, straight between two holes that hold no lead and sit outside every body; only its two ends connect (each joins whatever is on its pad on the back). It may cross other conductors, pads and leads. The **planner** only makes jumpers along a row or column and **never over a part body** (a hard rule in the router, sampled at quarter pitch). The checker and the manual editor accept any angle, and treat a jumper over a body as a **warning**, not an error (it can be built, just untidily; see [`editor.md`](editor.md#jumpers)). |
 
 **No-short / no-crossing rule** (this is what the checker enforces): every pad belongs to at
 most one net. Any bare conductor (leg, bridge, bare wire) that passes over a pad
@@ -235,7 +235,7 @@ bridges, wires, jumpers), independently of the router's net labels:
   `constraints: N of M hard ... met` goes into the check output and the `--report` JSON;
 * physical design rules: a leg starts at its own pin, stays within reach, has ≤ 1 corner, one
   per pin; bridges join adjacent pads; wires take unit orthogonal steps; jumper ends are
-  lead-free and outside bodies; everything is on the board; no two leads in one hole; bodies
+  two distinct holes, lead-free and outside bodies (any angle; one over a body is a warning); everything is on the board; no two leads in one hole; bodies
   don't overlap; nothing is dangling on a pad that a conductor merely touches.
 
 Tests run every example's layout through the checker.
@@ -343,7 +343,7 @@ server and uses the same project files.
 * The search is heuristic (negotiated routing + hill climbing), not optimal. On the samples, the
   555 still needs 1 jumper at the default effort, and boards are often a little larger than a
   human would make them, because a clean back side is weighted above area.
-* Only straight jumpers are generated (no diagonal ones).
+* The planner generates only row/column jumpers (no diagonal ones; the editor allows them).
 * A wire's turns made during its first two steps are counted only approximately in the search
   (the layout score counts them exactly).
 * Unused pins of a DIP are blocked (never touched).
