@@ -39,6 +39,11 @@
   model: `tests/test_editor.py` compares both (footprints, checker verdicts on examples + mutations).
   Saves the planner's layout.json (+ `editor`, `check` keys) as `<name>.layout.json`. No style=
   attributes (CSP): use the CSSOM. SVG classes are prefixed `s-` (HTML `.ref` etc. collided).
+- Angled two-lead parts (editor only, docs/editor.md): placed part `to` = pad 2's hole (rot ignored);
+  body "orect" (oriented rect) / circle at the midpoint, lying-lead keep-out only checked when one of
+  the two parts is free (legacy results stay byte-identical); span range `lead_span_mm` (dropped from
+  to_dict when empty). Planner never produces `to`. Keep Python and editor-model.js identical
+  (sqrt, not hypot, in new geometry).
 - Browser tests: `scripts/setup_browser.sh` installs Playwright + chromium-headless-shell into
   git-ignored `tools/playwright/` (missing system libs/fonts extracted from .debs into a sysroot, no
   root); `source tools/pw-env.sh`. `tests/test_editor_e2e.py` skips when absent. Screenshots:

@@ -87,12 +87,14 @@ HELP = ("Physical data per component, inferred automatically. Edit freely: entri
         "file always win over inference. Set \"confirmed\": true to keep an entry even if the "
         "netlist value changes. Units are 2.54 mm grid steps. 'reach' = how far a lead can be "
         "bent along the back. 'span_options' (axial only) = lead spacings the planner may choose "
-        "from, 1 = standing upright; [] = always 'span'. Packages: axial, radial, to92, to220, "
+        "from, 1 = standing upright; [] = always 'span'. 'lead_span_mm' (optional, two-lead axial/radial) "
+        "= [min, max] distance in mm between the two holes when the part is placed at an angle in "
+        "the manual editor. Packages: axial, radial, to92, to220, "
         "dip, sip, custom.")
 
 _SIG_FIELDS = ("kind", "package", "pins", "span", "row_spacing", "body_mm", "reach",
                "reach_per_pin", "pin_map", "custom_pins")
-_SIG_OPTIONAL = ("span_options",)
+_SIG_OPTIONAL = ("span_options", "lead_span_mm")
 
 
 def _signature(d: dict) -> str:

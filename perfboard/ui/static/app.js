@@ -270,6 +270,8 @@ async function resetPart(ref) {
 function openJson(ref) {
   const r = row(ref), obj = {};
   for (const k of L.EDITABLE) if (k in r) obj[k] = r[k];
+  // two-lead parts: the allowed hole distance when placed at an angle in the editor ([] = default)
+  if ((r.package === "axial" || r.package === "radial") && r.pins === 2 && !obj.lead_span_mm) obj.lead_span_mm = [];
   $("json-title").textContent = `Edit ${ref}`;
   $("json-text").value = JSON.stringify(obj, null, 1);
   $("json-error").hidden = true;

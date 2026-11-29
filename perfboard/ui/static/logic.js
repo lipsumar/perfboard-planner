@@ -2,7 +2,7 @@
 // describing jobs and results. Tested with node in tests/test_ui_js.py.
 
 // Fields of a parts-file entry the table edits (same names as the parts file).
-export const EDITABLE = ["kind", "package", "pins", "span", "span_options", "row_spacing",
+export const EDITABLE = ["kind", "package", "pins", "span", "span_options", "lead_span_mm", "row_spacing",
   "body_mm", "reach", "reach_per_pin", "height", "polarized", "pin_labels", "pin_map",
   "custom_pins", "notes", "confirmed", "confidence"];
 

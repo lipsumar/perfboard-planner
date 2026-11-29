@@ -47,6 +47,14 @@ without a key and without network access. Dependencies live in a project-local `
 | Screw terminal | `sip` pitch 2 | 2 | 0 | |
 | Potentiometer / trimmer | `sip` pitch 2 (3 pins) | 2 | 0 | |
 
+**Angled two-lead parts** (manual editor only): a two-pin axial or radial part may have its
+leads in any two holes (`to` = pad 2's hole). The distance between them must be in the part's
+`lead_span_mm` range (default: axial body + 1.2 mm to body + 8.7 mm, or the longest span
+option; radial: span to span + 2.6 mm). Its body is an oriented rectangle (axial, lying flat)
+or a circle (radial) centred between the holes, and collisions use that exact shape. The
+lying lead line is a keep-out for other leads (0.3 hole), bodies, other lying leads and jumper
+ends. Jumpers may cross it. Details in [`editor.md`](editor.md).
+
 A bent leg follows grid lines, has **at most one 90° corner**, and covers at most `r` grid
 steps. It touches (and gets soldered to) every pad it passes over.
 
@@ -308,6 +316,9 @@ server and uses the same project files.
 * **Format**: the planner's `layout.json` plus `editor` (unplaced refs) and `check` keys, so
   `perfboard check` and `layout_from_dict` read it. The planner's output loads in the editor.
   The parts file wins over the specs stored in a layout, apart from the span the layout chose.
+* **Angled two-lead parts** (`to` = pad 2's hole): oriented-rectangle bodies and lying-lead
+  keep-outs in both models, a span range per part (`lead_span_mm`), the two-click gesture and
+  movable ends in the page. The planner still places axis-aligned parts only.
 * **SVG** for the drawing: small boards, crisp zoom with the viewBox, testable DOM. The page
   is plain ES modules with no build step and stays under the app's strict CSP (styles through
   the CSSOM, never `style=` attributes).

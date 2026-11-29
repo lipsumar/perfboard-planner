@@ -226,6 +226,12 @@ def test_parts_edit_round_trip_with_cli(server, tmp_path):
     st, data, _ = call(server, "POST", f"/api/projects/{pid}/infer", {"mode": "heuristic"})
     d1 = next(p for p in data["parts"] if p["ref"] == "D1")
     assert d1["reach"] == 1 and d1["source"] == "user"
+    # the lead span range of a diagonal part (editor): set, kept as floats; [] = default again
+    st, data, _ = call(server, "PUT", f"/api/projects/{pid}/parts", {"parts": [{"ref": "R1", "lead_span_mm": [8, 12.5]}]})
+    assert st == 200, data
+    assert next(p for p in data["parts"] if p["ref"] == "R1")["lead_span_mm"] == [8.0, 12.5]
+    st, data, _ = call(server, "PUT", f"/api/projects/{pid}/parts", {"parts": [{"ref": "R1", "lead_span_mm": []}]})
+    assert "lead_span_mm" not in next(p for p in data["parts"] if p["ref"] == "R1")
     # reset forgets the entry and infers it again
     st, data, _ = call(server, "DELETE", f"/api/projects/{pid}/parts/D1")
     d1 = next(p for p in data["parts"] if p["ref"] == "D1")
@@ -238,6 +244,8 @@ def test_parts_edit_round_trip_with_cli(server, tmp_path):
     ({"ref": "R1", "reach": "a lot"}, "reach: invalid value"),
     ({"ref": "R1", "package": "bga"}, "unknown package"),
     ({"ref": "R1", "span_options": [4, 0]}, "span_options"),
+    ({"ref": "R1", "lead_span_mm": [12, 8]}, "lead_span_mm"),
+    ({"ref": "J1", "lead_span_mm": [5, 8]}, "lead_span_mm"),
     ({"ref": "ZZ9", "reach": 1}, "unknown part"),
 ])
 def test_parts_validation(server, edit, msg):

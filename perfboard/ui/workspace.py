@@ -44,7 +44,7 @@ OUTPUT_FILES = {  # file name -> content type; the only run files served
 }
 
 # Parts-file fields the UI may change (everything else is kept from the file).
-EDITABLE = ("kind", "package", "pins", "span", "span_options", "row_spacing", "body_mm", "reach",
+EDITABLE = ("kind", "package", "pins", "span", "span_options", "lead_span_mm", "row_spacing", "body_mm", "reach",
             "reach_per_pin", "height", "polarized", "pin_labels", "pin_map", "custom_pins",
             "notes", "confirmed", "confidence")
 
@@ -118,7 +118,7 @@ def _coerce(name: str, value, ftype: str):
         if ftype.startswith("list"):
             if not isinstance(value, list):
                 raise TypeError
-            return [_coerce(name, v, "int") for v in value]
+            return [_coerce(name, v, "float" if name == "lead_span_mm" else "int") for v in value]
         if ftype.startswith("dict"):
             if not isinstance(value, dict):
                 raise TypeError
@@ -280,6 +280,8 @@ class Workspace:
                         merged[k] = _coerce(k, e[k], _FIELD_TYPES[k])
                 if merged.get("package") not in ("axial",):
                     merged["span_options"] = []
+                if not merged.get("lead_span_mm"):
+                    merged.pop("lead_span_mm", None)   # [] = the default range
                 PartSpec.from_dict(merged)  # validates
             except (UserError, ValueError, TypeError) as exc:
                 errors.append(f"{ref}: {exc}" if not str(exc).startswith(ref) else str(exc))

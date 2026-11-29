@@ -91,6 +91,12 @@ live and in the browser:
 
 * a parts palette, ghost placement snapped to the grid (`R` rotate, `S` lead span), then move,
   rotate and delete;
+* **two-lead parts at any angle**: a resistor, diode, capacitor or LED can go between **any two
+  holes**, not just along a row or column. Click the hole for lead 1, then the hole for lead 2:
+  the part stretches between them, green when it fits (the span is shown live, e.g.
+  “B4 → E7, 10.8 mm (3 × 3 holes), allowed 7.5–15.0 mm”), red with the reason when it doesn't
+  (too long, too short, lying over another part's lead or body). Select a placed part and click
+  or drag one of its ringed ends to move that lead;
 * a **ratsnest** (a thin line per connection still to make, green once made) with the net
   highlighted on hover;
 * four tools: **bend leg** (the holes within the leg's reach light up), **solder bridge**,
@@ -107,6 +113,8 @@ live and in the browser:
 | ![Leg targets](docs/img/editor_leg_targets.png) | ![Short refused](docs/img/editor_short_refused.png) |
 | **Ratsnest and net highlight (top view)** | **An automatic result loaded in the editor** |
 | ![Ratsnest](docs/img/editor_ratsnest_top.png) | ![Automatic result](docs/img/editor_auto_result.png) |
+| **A resistor placed at an angle: B4 → E7, 10.8 mm** | **The same board, finished (bottom view)** |
+| ![Diagonal ghost](docs/img/editor_diagonal_ghost.png) | ![Diagonal, bottom](docs/img/editor_diagonal_bottom.png) |
 
 On a Mac it is the same command as the web UI: `python3 -m perfboard ui --open`, then
 **Manual editor →**. Details, file format, architecture and the browser tests are in
@@ -309,6 +317,12 @@ example layouts are byte-identical.
   `span`, for example for a power resistor that must lie flat.
 * `reach`: how many grid steps a lead can be bent along the back (`reach_per_pin` to override a
   single pin).
+* `lead_span_mm` (optional, two-lead axial/radial parts): `[min, max]`, the distance in mm
+  between the two holes allowed when the part is placed **at an angle** in the manual editor.
+  Default for axial parts lying flat: body length + 1.2 mm up to body length + 8.7 mm (7.5 to
+  15 mm for a 1/4 W resistor, whose body is 6.3 mm), or the longest span option if that is more.
+  Default for radial parts: the lead spacing up to 2.6 mm more (2.54 to 5.14 mm for a disc
+  capacitor or a 5 mm LED). Omitted from the file unless you set it.
 * `pin_map`: maps netlist pin names to pad numbers, for odd pinouts.
 
 Entries you edit are detected and kept (`source` becomes `user`). Set `"confirmed": true` to freeze
