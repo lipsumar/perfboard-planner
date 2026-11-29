@@ -80,8 +80,16 @@ def build_steps(layout: Layout, netlist: Netlist) -> list[Step]:
             pin_txt.append(f"pin {pin}{f' ({lab})' if lab else ''} → {hole_name(*pads[pad])} [{net}]")
             if (p.ref, pin) in legs_by_pin:
                 keep_long.append(f"pin {pin}")
-        lines = [f"Insert {p.ref} ({comp.value}, {spec.kind}, {spec.package}) from the top: "
+        how = spec.package
+        if spec.upright:
+            how = "axial, standing upright"
+        elif spec.package == "axial":
+            how = f"axial, flat, leads bent at {spec.span * 2.54:.2f} mm"
+        lines = [f"Insert {p.ref} ({comp.value}, {spec.kind}, {how}) from the top: "
                  + "; ".join(pin_txt) + "."]
+        if spec.upright:
+            lines.append(f"Stand it upright with the body over {hole_name(*pads['1'])}; fold the "
+                         f"top lead down into {hole_name(*pads['2'])}.")
         if spec.polarized:
             lines.append("Polarized: double-check the orientation (pin labels above).")
         if spec.notes:

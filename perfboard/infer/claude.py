@@ -25,6 +25,9 @@ footprint name, netlist pin numbers), return the physical data needed to place a
 - span: lead spacing in grid units (1 unit = 2.54 mm) for axial/radial, or the pitch for sip. \
 A 1/4 W resistor lying flat is 4; a 5 mm LED or a small ceramic cap is 1; a 5.08 mm screw \
 terminal is 2.
+- span_options: for axial resistors and small diodes, the lead spacings that work for this \
+part, preferred first; 1 means standing upright (e.g. [4, 3, 1] for a 1/4 W resistor). \
+Empty for other packages or for parts that must lie flat (large power resistors).
 - row_spacing: DIP row distance in grid units (3 = 7.62 mm, 6 = 15.24 mm).
 - body_mm: body diameter for radial parts or body length for axial parts, 0 if unsure.
 - reach: how many grid steps each lead can realistically be bent flat along the back of the \
@@ -46,6 +49,7 @@ _PART_SCHEMA = {
         "package": {"type": "string", "enum": list(PACKAGES)},
         "pins": {"type": "integer"},
         "span": {"type": "integer"},
+        "span_options": {"type": "array", "items": {"type": "integer"}},
         "row_spacing": {"type": "integer"},
         "body_mm": {"type": "number"},
         "reach": {"type": "integer"},
@@ -63,7 +67,7 @@ _PART_SCHEMA = {
         "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
         "notes": {"type": "string"},
     },
-    "required": ["ref", "kind", "package", "pins", "span", "row_spacing", "body_mm", "reach",
+    "required": ["ref", "kind", "package", "pins", "span", "span_options", "row_spacing", "body_mm", "reach",
                  "height", "polarized", "pin_labels", "confidence", "notes"],
     "additionalProperties": False,
 }
@@ -88,6 +92,9 @@ def _sanity(spec: PartSpec, comp: Component) -> PartSpec:
     spec.reach = max(0, min(spec.reach, 8))
     spec.height = max(1, min(spec.height, 5))
     spec.span = max(1, min(spec.span, 12))
+    if spec.package != "axial":
+        spec.span_options = []
+    spec.span_options = [max(1, min(int(s), 12)) for s in spec.span_options]
     if spec.package == "dip" and spec.pins % 2:
         spec.pins += 1
     if spec.pins < len([p for p in comp.pins if p.isdigit()]):

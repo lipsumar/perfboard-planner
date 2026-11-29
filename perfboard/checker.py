@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .layout import Layout
 from .netlist import Netlist
-from .parts import hole_name, parts_conflict
+from .parts import hole_name, parts_conflict, point_in_shape
 
 
 class UnionFind:
@@ -61,6 +61,19 @@ def _adjacent(a, b) -> bool:
     return abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1
 
 
+def _jumper_over(a, b, layout: Layout) -> str | None:
+    """Ref of a part whose body a straight top-side jumper a-b passes over, if any."""
+    n = max(abs(a[0] - b[0]), abs(a[1] - b[1])) * 4
+    shapes = [(ref, pp.shape()) for ref, pp in layout.parts.items()]
+    for i in range(1, n):
+        t = i / n
+        pt = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        for ref, sh in shapes:
+            if point_in_shape(pt, sh, 0.05):
+                return ref
+    return None
+
+
 def check(layout: Layout, netlist: Netlist) -> CheckResult:
     res = CheckResult()
     W, H = layout.width, layout.height
@@ -104,6 +117,9 @@ def check(layout: Layout, netlist: Netlist) -> CheckResult:
                     res.rule_errors.append(f"{tag}: end {hole_name(*h)} already holds lead {lead_owner[h]}")
                 if h in body_cells:
                     res.rule_errors.append(f"{tag}: end {hole_name(*h)} is under a part body")
+            over = _jumper_over(c.path[0], c.path[1], layout)
+            if over:
+                res.rule_errors.append(f"{tag}: runs over a part body ({over}) on the top side")
             continue
         if len(c.path) < 2:
             res.rule_errors.append(f"{tag}: needs at least 2 holes")

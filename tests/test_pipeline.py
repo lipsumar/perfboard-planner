@@ -88,23 +88,47 @@ def test_router_uses_legs_then_bridges():
     assert check(res.layout, nl).ok
 
 
+def _single_pins(*names):
+    from perfboard.netlist import Component
+    spec = {n: PartSpec(ref=n, kind="connector", package="sip", pins=1, span=1, reach=0) for n in names}
+    comps = {n: Component(n, "x", pins=["1"]) for n in names}
+    return spec, comps
+
+
 def test_router_jumper_when_walled_in():
-    """A net whose pins are separated by a wall of another net needs a jumper."""
-    from perfboard.netlist import Component, Net, Netlist
+    """A net whose pins are separated by a wall (a wire of another net from edge
+    to edge) needs a jumper (either net may take it), and the jumper is straight."""
+    from perfboard.netlist import Net, Netlist
     from perfboard.layout import PlacedPart
+    spec, comps = _single_pins("W1", "W2", "J1", "J2")
+    nets = [Net("W", [("W1", "1"), ("W2", "1")]), Net("S", [("J1", "1"), ("J2", "1")])]
+    nl = Netlist(comps, nets)
+    pos = {"W1": (0, 2), "W2": (6, 2), "J1": (3, 0), "J2": (3, 4)}
+    parts = {r: PlacedPart(r, spec[r], x, y, 0) for r, (x, y) in pos.items()}
+    res = route(nl, parts, 7, 5, nets)
+    jumpers = [c for c in res.layout.conductors if c.kind == "jumper"]
+    (a, b), = [j.path for j in jumpers]
+    assert a[0] == b[0] or a[1] == b[1]
+    assert check(res.layout, nl).ok, check(res.layout, nl).lines()
+
+
+def test_jumper_never_crosses_a_body():
+    """With a pin header as the wall there is no legal jumper: the net stays unrouted
+    (and the checker would flag a jumper over the header)."""
+    from perfboard.netlist import Component, Net, Netlist
+    from perfboard.layout import Conductor, PlacedPart
     wall = PartSpec(ref="J9", kind="connector", package="sip", pins=7, span=1, reach=0)
-    a = PartSpec(ref="J1", kind="connector", package="sip", pins=1, span=1, reach=0)
-    b = PartSpec(ref="J2", kind="connector", package="sip", pins=1, span=1, reach=0)
-    comps = {"J9": Component("J9", "x", pins=[str(i) for i in range(1, 8)]),
-             "J1": Component("J1", "x", pins=["1"]), "J2": Component("J2", "x", pins=["1"])}
+    spec, comps = _single_pins("J1", "J2")
+    comps["J9"] = Component("J9", "x", pins=[str(i) for i in range(1, 8)])
     nets = [Net("W", [("J9", str(i)) for i in range(1, 8)]), Net("S", [("J1", "1"), ("J2", "1")])]
     nl = Netlist(comps, nets)
-    # wall across a 7-wide board at row 2 (rotated so it's horizontal = default)
-    parts = {"J9": PlacedPart("J9", wall, 0, 2, 0), "J1": PlacedPart("J1", a, 3, 0, 0),
-             "J2": PlacedPart("J2", b, 3, 4, 0)}
+    parts = {"J9": PlacedPart("J9", wall, 0, 2, 0), "J1": PlacedPart("J1", spec["J1"], 3, 0, 0),
+             "J2": PlacedPart("J2", spec["J2"], 3, 4, 0)}
     res = route(nl, parts, 7, 5, nets)
-    assert any(c.kind == "jumper" for c in res.layout.conductors)
-    assert check(res.layout, nl).ok, check(res.layout, nl).lines()
+    assert not any(c.kind == "jumper" for c in res.layout.conductors)
+    assert res.layout.unrouted
+    res.layout.conductors.append(Conductor("jumper", [(3, 1), (3, 3)], "S"))
+    assert any("over a part body" in e for e in check(res.layout, nl).rule_errors)
 
 
 def test_cli_end_to_end(tmp_path, monkeypatch, capsys):

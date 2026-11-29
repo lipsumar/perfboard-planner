@@ -82,16 +82,18 @@ def infer_heuristic(comp: Component) -> PartSpec:
     is_led = prefix in ("LED",) or "led" in part.lower() or re.search(r"\bled\b", text)
     if prefix in ("R",) and npins <= 2:
         two_pin("resistor", "axial", 4, 4, 1)
+        spec.span_options = [4, 3, 1]
         spec.confidence = "high"
-        notes.append("1/4 W axial, lying flat, 10.16 mm")
+        notes.append("1/4 W axial: flat at 10.16 mm, or 7.62 mm, or standing upright")
     elif is_led and npins == 2:
         two_pin("led", "radial", 1, 3, 3, body=5.0, polarized=True, labels={"1": "K", "2": "A"})
         spec.confidence = "high"
         notes.append("5 mm LED; KiCad LED pin 1 = cathode (short leg, flat side)")
     elif prefix in ("D", "Z", "ZD") and npins == 2:
         two_pin("diode", "axial", 4, 4, 1, polarized=True, labels={"1": "K", "2": "A"})
+        spec.span_options = [4, 3, 1]
         spec.confidence = "high"
-        notes.append("axial diode; pin 1 = cathode (stripe)")
+        notes.append("axial diode; pin 1 = cathode (stripe); flat or standing upright")
     elif prefix in ("C",) and npins == 2:
         farads = parse_capacitance(value)
         polar = (re.search(r"(?<!un)(?<!non)(?<!non-)\bpolari[sz]ed", text) is not None

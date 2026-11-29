@@ -22,7 +22,10 @@ class PlacedPart:
 
     @property
     def fp(self):
-        return footprint(self.spec)
+        key = (id(self.spec), self.spec.span, self.spec.package)
+        if getattr(self, "_fp_key", None) != key:
+            self._fp, self._fp_key = footprint(self.spec), key
+        return self._fp
 
     def pads(self) -> dict[str, Hole]:
         return placed_pads(self.fp, self.x, self.y, self.rot)

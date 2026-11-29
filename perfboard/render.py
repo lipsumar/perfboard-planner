@@ -71,7 +71,8 @@ def _part_body(pp, view: _View, faint=False, highlight=False) -> str:
             out.append(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="5" fill="#aaa"/>')
     elif b[0] == "circle":
         cx, cy, r = b[1] * P, b[2] * P, b[3] * P
-        fill = {"led": "#ffb3b3", "electrolytic": "#3d5a80", "capacitor": "#e8b04a"}.get(pp.spec.kind, COL["body"])
+        fill = {"led": "#ffb3b3", "electrolytic": "#3d5a80", "capacitor": "#e8b04a",
+                "resistor": "#d9c7a5", "diode": "#333"}.get(pp.spec.kind, COL["body"])
         out.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{fill}" fill-opacity="0.85" '
                    f'stroke="{stroke}" stroke-width="{sw}"/>')
         if pp.spec.kind == "electrolytic":  # minus stripe on the pad-2 side

@@ -14,6 +14,8 @@ from .parts import PartSpec, footprint, parts_conflict, rotate, shape_bounds, wo
 
 CONFLICT_W = 40.0
 AREA_W = 0.08
+FOREIGN_ADJ_W = 1.2   # pads of different nets side by side: they steal each other's free holes
+SAME_ADJ_W = -0.8     # pads of the same net side by side: one solder bridge joins them
 
 
 class _Part:
@@ -49,6 +51,12 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
     parts = {r: _Part(r, specs[r], netlist.components[r].pins) for r in refs}
     nets = [list(n.nodes) for n in netlist.routable_nets()]
     nets_of = {r: [i for i, n in enumerate(nets) if any(ref == r for ref, _ in n)] for r in refs}
+    pin_net = netlist.pin_net()
+    pad_keys = {}
+    for r in refs:
+        p = parts[r]
+        by_pad = {p.pad_of_pin[pin]: pin_net.get((r, pin)) for pin in p.pad_of_pin}
+        pad_keys[r] = [by_pad.get(k) or f"NC:{r}.{k}" for k in p.fp.pads]
 
     area_est = 0.0
     for p in parts.values():
@@ -66,6 +74,39 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
 
     for r in refs:
         update_geo(r)
+
+    occ: dict = {}   # hole -> list of (ref, net)
+
+    def occ_add(r):
+        for h, net in zip(geo[r][1], pad_keys[r]):
+            occ.setdefault(h, []).append((r, net))
+
+    def occ_remove(r):
+        for h in geo[r][1]:
+            lst = occ[h]
+            for i, (rr, _) in enumerate(lst):
+                if rr == r:
+                    del lst[i]
+                    break
+            if not lst:
+                del occ[h]
+
+    for r in refs:
+        occ_add(r)
+
+    def adj(changed):
+        """Adjacency score of every pad pair that involves a part in `changed`."""
+        tot = 0.0
+        for r in changed:
+            for (x, y), net in zip(geo[r][1], pad_keys[r]):
+                for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    for o, onet in occ.get(q, ()):
+                        if o == r or (o in changed and o < r):
+                            continue
+                        tot += SAME_ADJ_W if onet == net else FOREIGN_ADJ_W
+        return tot
+
+    adj_total = adj(set(refs)) / 1.0
 
     conflicts: set[frozenset] = set()
 
@@ -118,8 +159,8 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
 
     net_len = [hpwl(i) for i in range(len(nets))]
 
-    def total():
-        return sum(net_len) + CONFLICT_W * len(conflicts) + area_w * area()
+    def total():  # noqa: E306
+        return sum(net_len) + CONFLICT_W * len(conflicts) + area_w * area() + adj_total
 
     cost = total()
     n_iter = iterations or min(50000, 2500 * len(refs))
@@ -144,8 +185,15 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
                 pos[r][0] += rng.randint(-span, span)
                 pos[r][1] += rng.randint(-span, span)
         old_conf = set(conflicts)
+        cs = set(changed)
+        old_adj = adj_total
+        adj_total -= adj(cs)
+        for r in changed:
+            occ_remove(r)
         for r in changed:
             update_geo(r)
+            occ_add(r)
+        adj_total += adj(cs)
         for r in changed:
             recompute_conflicts(r)
         touched = set()
@@ -160,8 +208,12 @@ def place(netlist: Netlist, specs: dict[str, PartSpec], seed: int = 0,
             cost = new_cost
         else:
             for r in changed:
+                occ_remove(r)
+            for r in changed:
                 pos[r] = old[r]
                 update_geo(r)
+                occ_add(r)
+            adj_total = old_adj
             conflicts.clear()
             conflicts.update(old_conf)
             for i, v in old_len.items():

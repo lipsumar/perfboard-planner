@@ -86,14 +86,21 @@ def resolve_parts(netlist: Netlist, parts_path: str | Path | None, inferrer: Inf
 HELP = ("Physical data per component, inferred automatically. Edit freely: entries in this "
         "file always win over inference. Set \"confirmed\": true to keep an entry even if the "
         "netlist value changes. Units are 2.54 mm grid steps. 'reach' = how far a lead can be "
-        "bent along the back. Packages: axial, radial, to92, to220, dip, sip, custom.")
+        "bent along the back. 'span_options' (axial only) = lead spacings the planner may choose "
+        "from, 1 = standing upright; [] = always 'span'. Packages: axial, radial, to92, to220, "
+        "dip, sip, custom.")
 
 _SIG_FIELDS = ("kind", "package", "pins", "span", "row_spacing", "body_mm", "reach",
                "reach_per_pin", "pin_map", "custom_pins")
+_SIG_OPTIONAL = ("span_options",)
 
 
 def _signature(d: dict) -> str:
-    return json.dumps({k: d.get(k) for k in _SIG_FIELDS}, sort_keys=True)
+    sig = {k: d.get(k) for k in _SIG_FIELDS}
+    for k in _SIG_OPTIONAL:  # newer fields: only when present, so older files still match
+        if k in d:
+            sig[k] = d[k]
+    return json.dumps(sig, sort_keys=True)
 
 
 def _edited(d: dict) -> bool:

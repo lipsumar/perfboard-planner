@@ -19,6 +19,7 @@ class PartSpec:
     package: str = "axial"
     pins: int = 2
     span: int = 4               # axial/radial lead spacing, sip pitch (grid units)
+    span_options: list[int] = field(default_factory=list)  # axial: spans the planner may pick (1 = upright)
     row_spacing: int = 3        # dip only: distance between pin rows (3 = 7.62 mm)
     body_mm: float = 0.0        # radial: body diameter; axial: body length (0 = default)
     reach: int = 0              # default leg reach in grid units for all pins
@@ -59,8 +60,19 @@ class PartSpec:
             raise ValueError(f"{self.ref}: span must be >= 1")
         if self.package == "custom" and len(self.custom_pins) != self.pins:
             raise ValueError(f"{self.ref}: custom package needs custom_pins for each pin")
+        if self.span_options and (self.package != "axial" or any(int(s) < 1 for s in self.span_options)):
+            raise ValueError(f"{self.ref}: span_options are for axial parts, each >= 1 (1 = upright)")
         if self.reach < 0 or any(v < 0 for v in self.reach_per_pin.values()):
             raise ValueError(f"{self.ref}: reach must be >= 0")
+
+    def span_choices(self) -> list[int]:
+        """Lead spacings the planner may choose from (the first is the preferred one)."""
+        opts = [int(s) for s in self.span_options] if self.package == "axial" else []
+        return opts or [self.span]
+
+    @property
+    def upright(self) -> bool:
+        return self.package == "axial" and self.span == 1
 
     def pin_reach(self, pad: str) -> int:
         return int(self.reach_per_pin.get(pad, self.reach))
@@ -103,7 +115,12 @@ def _cells_in_circle(cx, cy, r, shrink=0.12):
 
 def footprint(spec: PartSpec) -> Footprint:
     p = spec.package
-    if p == "axial":
+    if p == "axial" and spec.span == 1:
+        # standing upright: body over pad 1, the other lead folded down into pad 2
+        body = ("circle", 0.0, 0.0, 0.5)
+        pads = {"1": (0, 0), "2": (1, 0)}
+        cells = _cells_in_circle(0.0, 0.0, 0.5)
+    elif p == "axial":
         s = spec.span
         length = (spec.body_mm or 6.3) / GRID_MM
         length = min(length, s - 0.6)
